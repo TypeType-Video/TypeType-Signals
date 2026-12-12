@@ -152,6 +152,8 @@ class Snapshot(Model):
     favorites: list[VideoRef] = []
     watch_later: list[VideoRef] = []
     not_interested: list[VideoRef] = []
+    # Videos the person disliked, with their channel and title when Server knows them.
+    dislikes: list[VideoRef] = []
     recently_shown: list[str] = []
     overrides: Overrides = Overrides()
     # The key of a history sent before to /v1/history. Without `history` and `favorites`,

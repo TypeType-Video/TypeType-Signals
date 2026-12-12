@@ -17,6 +17,8 @@ trending videos. Every candidate gets a score, factor by factor:
     popularity    a small penalty for huge view counts, to leave room for
                   smaller creators
     draw          a small random part, only when randomness is on
+    disliked      taken off when you disliked its creator's videos, or one whose
+                  title means the same thing (see dislikes.py)
 
 The page is then shared out: videos you started, one row per video just
 watched (bigger while its effect is strong), `subscriptions_share` of the

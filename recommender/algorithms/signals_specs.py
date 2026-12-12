@@ -7,6 +7,7 @@ from ..common_specs import (
     related_per_seed,
     trending_share,
 )
+from ..dislikes import DISLIKE_WEIGHT
 from ..parameters import Boolean, Number
 from .signals_constants import DRAW_WEIGHT, MAX_PER_TOPIC, POPULARITY_BONUS, RECENT_SHARE
 
@@ -43,6 +44,16 @@ WEIGHT_HELP = {
         # YouTube's home leans on proven videos (median 90 days old on a real account); a
         # weight of 0.1 made ours 14 days old, 0.05 keeps a little freshness.
         0.05,
+    ),
+    "w_dislike": (
+        "Weight of your dislikes",
+        "Poids de vos dislikes",
+        "How far a dislike pushes down the other videos of its creator, and a little those on "
+        "the same subject. A like makes up for a dislike. At 0, only the disliked video goes.",
+        "De combien un dislike fait descendre les autres vidéos du même créateur et, un peu, "
+        "celles du même sujet. Un like compense un dislike. À 0, seule la vidéo dislikée "
+        "disparaît.",
+        DISLIKE_WEIGHT,
     ),
 }
 

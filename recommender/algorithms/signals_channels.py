@@ -7,7 +7,8 @@ search, no related videos, no new creators: every video comes from a channel you
 
 With "vary the page" off, the same data gives the same page; on (the default), chance
 weighs a little against the score, so a refresh shows another selection. Shorts, videos you
-finished, muted channels and "not interested" videos are left out.
+finished or disliked, muted channels and "not interested" videos are left out, and a channel
+comes lower with each of its videos you disliked.
 """
 
 from ..base import Algorithm, Pool, Run, drop_unwanted, make_row, score
@@ -16,6 +17,7 @@ from ..contract import Snapshot, Source
 from ..contract_algorithms import Traits
 from ..contract_profile import Profile, ProfileChannel
 from ..contract_rank import Because, Reason, Row
+from ..dislikes import DISLIKE_WEIGHT, Dislikes
 from ..parameters import Number, Values
 from ..signals_profile import MAX_CHANNELS, Conclusions
 from .signals import Signals
@@ -77,6 +79,7 @@ class ChannelsRanking:
     def _score(self) -> None:
         """The score of each candidate, from how much its channel is watched."""
         self.totals: dict[str, float] = {}
+        dislikes = Dislikes(self.run.snapshot)
         for url in self.pool.urls():
             video = self.pool.videos[url]
             channel = self.conclusions.channel(video.uploader_url)
@@ -86,6 +89,7 @@ class ChannelsRanking:
                 weight = SUBSCRIBED_ONLY
             else:
                 continue  # a channel the person does not know: not this algorithm's business
+            disliked = dislikes.creator(video.uploader_url)
             age_days = (
                 max(0, self.now - video.uploaded_at) / DAY_MS
                 if video.uploaded_at
@@ -98,6 +102,7 @@ class ChannelsRanking:
                     "channel": W_CHANNEL * weight,
                     "freshness": W_FRESH * 0.5 ** (age_days / FRESH_HALF_LIFE_DAYS),
                     **({"draw": DRAW * self.rng.random()} if self.varies else {}),
+                    **({"disliked": -DISLIKE_WEIGHT * disliked} if disliked else {}),
                 },
             )
 

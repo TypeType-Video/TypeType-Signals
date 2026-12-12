@@ -5,6 +5,7 @@ from operator import attrgetter
 from recommender.signals_groups import InterestGroups
 
 from .contract import HistoryItem, Snapshot
+from .dislikes import forgotten
 from .embeddings import Embedder
 from .parameters import Values
 from .signals_history import (
@@ -59,11 +60,13 @@ class Concluding:
         # A removed or private video comes from a Takeout with no channel and its own URL as
         # title (13 % of a measured account's watches): it says nothing about anyone's interests.
         self.inferred = set() if self.shorts else inferred_shorts(self.snapshot.history)
+        disliked = forgotten(self.snapshot)
         self.history = [
             item
             for item in self.snapshot.history
             if (self.shorts or not (item.is_short or item.id in self.inferred))
             and (item.channel_url or not _unavailable(item))  # with a channel it is available
+            and item.video_url not in disliked
         ]
         self.history.sort(key=attrgetter("watched_at"), reverse=True)
 
@@ -226,6 +229,8 @@ class Concluding:
                 latest.append(item)
 
         rewatched = watched_again(self.snapshot.history, self.now) if WATCH_AGAIN else []
+        disliked = forgotten(self.snapshot)
+        rewatched = [item for item in rewatched if item.video_url not in disliked]
         exploration = exploration_rate(self.history, self.now)
         known = {item.channel_url for item in self.snapshot.history if item.channel_url} | {
             s.channel_url for s in self.snapshot.subscriptions

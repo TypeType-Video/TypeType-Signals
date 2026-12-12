@@ -18,6 +18,7 @@ import numpy as np
 
 from .catalogue import Catalogue, video_id
 from .contract import Snapshot
+from .dislikes import forgotten
 from .embeddings import Embedder
 from .kept import Kept, shared_key
 from .labels import group_words, informative, topic_text
@@ -100,12 +101,13 @@ class SubjectFinder:
         """The videos that count, each with its weight: watches that fade, and likes."""
         now = self.snapshot.context.now
         shorts = inferred_shorts(self.snapshot.history)
+        disliked = forgotten(self.snapshot)
         self.watched: dict[str, tuple[str, str, float]] = {}  # url -> (title, channel name, weight)
         self.refs: dict[str, str] = {}  # url -> the reference of the watch or like
         for item in sorted(self.snapshot.history, key=lambda i: -i.watched_at):
             if item.is_short or item.id in shorts or _unavailable(item) or not item.title:
                 continue
-            if item.video_url in self.watched:
+            if item.video_url in self.watched or item.video_url in disliked:
                 continue
             share = UNKNOWN_PROGRESS if item.watched_share is None else item.watched_share
             age_days = max(0, now - item.watched_at) / DAY_MS

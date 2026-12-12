@@ -30,14 +30,16 @@ class UnknownAlgorithm(LookupError):
     pass
 
 
-# Snapshot fields by the data category that holds them (the `uses` of an algorithm).
+# The data category (the `uses` of an algorithm) of each snapshot field. A dislike is a
+# stronger "not interested": one choice of the person covers both.
 FIELDS = {
     "history": "history",
     "subscriptions": "subscriptions",
     "favorites": "favorites",
     "watch_later": "watch_later",
     "not_interested": "not_interested",
-    "shown": "recently_shown",
+    "recently_shown": "shown",
+    "dislikes": "not_interested",
 }
 
 
@@ -46,7 +48,7 @@ def restricted(snapshot: Snapshot, algorithm: Algorithm) -> Snapshot:
 
     What an algorithm says it reads is then all it can read, whatever Server sends.
     """
-    empty = {field: [] for category, field in FIELDS.items() if category not in algorithm.uses}
+    empty = {field: [] for field, category in FIELDS.items() if category not in algorithm.uses}
     return snapshot.model_copy(update=empty)
 
 

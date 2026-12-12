@@ -116,11 +116,16 @@ def looks_short(video: Candidate) -> bool:
     return 0 < length <= SHORT_MAX_S or (0 < length <= TAGGED_SHORT_MAX_S and "#" in video.title)
 
 
+def refused(snapshot: Snapshot) -> set[str]:
+    """The videos the person said no to: not interested, or disliked."""
+    return {item.video_url for item in (*snapshot.not_interested, *snapshot.dislikes)}
+
+
 def drop_unwanted(run: Run, pool: Pool, *, seen: bool, shorts: bool) -> None:
     """Removes what the user said no to, and optionally what they already saw or Shorts."""
     snapshot = run.snapshot
     muted = set(snapshot.overrides.muted_channels)
-    not_interested = {item.video_url for item in snapshot.not_interested}
+    not_interested = refused(snapshot)
     already = set(snapshot.recently_shown) | {
         item.video_url
         for item in snapshot.history

@@ -6,7 +6,8 @@ videos YouTube relates to your newest subscription videos and to a few of
 your favorites. With `random_enabled`, every part is drawn again on each
 refresh from a larger set, so the page changes; without it, the same data
 always gives the same page. Videos you finished or were already shown
-recently are left out, as are muted channels and "not interested" videos.
+recently are left out, as are muted channels, "not interested" videos and the
+ones you disliked; other videos of a creator you disliked come last in their part.
 """
 
 import random
@@ -16,6 +17,7 @@ from ..common_specs import max_per_channel, random_enabled, related_per_seed, tr
 from ..contract import Snapshot, Source
 from ..contract_algorithms import Traits
 from ..contract_rank import Because, Reason, Row
+from ..dislikes import Dislikes
 from ..parameters import Values
 
 PAGE = 80
@@ -75,11 +77,15 @@ class DiscoveryRanking:
         self.randomized = self.values.flag("random_enabled")
         self.rng = self.run.rng(self.randomized)
         self.pool = Pool.gather(self.run.groups)
+        self.dislikes = Dislikes(self.run.snapshot)
         drop_unwanted(self.run, self.pool, seen=True, shorts=False)
 
     def rows(self) -> list[Row]:
         self._share()
         return self._build()
+
+    def _disliked_last(self, urls: list[str]) -> list[str]:
+        return sorted(urls, key=lambda u: self.dislikes.creator(self.pool.videos[u].uploader_url))
 
     def _share(self) -> None:
         """The parts of the page, each with its share: a video goes to the first that claims it."""
@@ -107,7 +113,7 @@ class DiscoveryRanking:
         claimed: set[str] = set()
 
         def unclaimed(urls: list[str]) -> list[str]:
-            return [u for u in urls if u not in claimed]
+            return self._disliked_last([u for u in urls if u not in claimed])
 
         self.parts: list[tuple[str, str | None, Reason, str, list[str]]] = []
 
