@@ -1,13 +1,13 @@
-FROM python:3.12.15-slim-trixie AS build
+FROM python:3.12.16-slim-trixie AS build
 
-COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /usr/local/bin/uv
 WORKDIR /app
 ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
 
-FROM python:3.12.15-slim-trixie
+FROM python:3.12.16-slim-trixie
 
 RUN groupadd --system --gid 10001 typetype \
     && useradd --system --uid 10001 --gid typetype --home-dir /app --no-create-home typetype \

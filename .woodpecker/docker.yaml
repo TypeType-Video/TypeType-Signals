@@ -1,6 +1,6 @@
 clone:
   git:
-    image: woodpeckerci/plugin-git:2.10.0@sha256:0f06b03ec33137b556c77538563f66c400339052d0c5199d4c3ad1a2a37e1964
+    image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
     settings:
       partial: false
       depth: 0
@@ -13,7 +13,7 @@ when:
 
 services:
   docker:
-    image: docker:29.1.3-dind@sha256:64d6ee47ea821c986467199baa162f5ac8cde3f57b719f18e23f3ed7a7444131
+    image: docker:29.10.2-dind@sha256:ea4198646b458d9ba65d6d44df09d10552b16f0daf72d19444efbaa0f1c5728e
     privileged: true
     environment:
       DOCKER_TLS_CERTDIR: ""
@@ -22,7 +22,7 @@ services:
 
 steps:
   - name: wait-docker
-    image: docker:29.1.3-cli@sha256:e0b6ff45302985d99b9685b2a2fec50c3379bd47067493968f51da901dc53ad5
+    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     environment:
       DOCKER_HOST: tcp://docker:2375
     commands:
@@ -36,7 +36,7 @@ steps:
         exit 1
 
   - name: prepare
-    image: docker:29.1.3-cli@sha256:e0b6ff45302985d99b9685b2a2fec50c3379bd47067493968f51da901dc53ad5
+    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     commands:
       - |
         set -eu
@@ -70,7 +70,7 @@ steps:
         } > .woodpecker-publish.env
 
   - name: publish-amd64
-    image: docker:29.1.3-cli@sha256:e0b6ff45302985d99b9685b2a2fec50c3379bd47067493968f51da901dc53ad5
+    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     depends_on: [wait-docker, prepare]
     environment:
       DOCKER_HOST: tcp://docker:2375
@@ -115,7 +115,7 @@ steps:
         echo "Published $${VERSION} for linux/amd64"
 
   - name: publish-arm64
-    image: docker:29.1.3-cli@sha256:e0b6ff45302985d99b9685b2a2fec50c3379bd47067493968f51da901dc53ad5
+    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     depends_on: [wait-docker, prepare]
     when:
       - event: push
@@ -164,7 +164,7 @@ steps:
         echo "Published $${VERSION} for linux/arm64"
 
   - name: publish-manifest
-    image: docker:29.1.3-cli@sha256:e0b6ff45302985d99b9685b2a2fec50c3379bd47067493968f51da901dc53ad5
+    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     depends_on: [publish-amd64, publish-arm64]
     when:
       - event: push
