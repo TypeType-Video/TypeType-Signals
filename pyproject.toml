@@ -1,6 +1,6 @@
 [project]
 name = "typetype-recommender"
-version = "0.0.1"
+version = "1.23.0"
 description = "Home feed algorithms for TypeType, chosen by the people who use them."
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]

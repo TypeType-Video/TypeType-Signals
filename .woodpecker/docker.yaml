@@ -3,11 +3,12 @@ clone:
     image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
     settings:
       partial: false
+      tags: true
       depth: 0
 
 when:
   - event: push
-    branch: [dev, main]
+    branch: dev
   - event: tag
   - event: manual
 
@@ -36,30 +37,37 @@ steps:
         exit 1
 
   - name: prepare
-    image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
+    image: woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
     commands:
       - |
         set -eu
-        base_version="$$(sed -n 's/^version = "\([^"]*\)".*/\1/p' pyproject.toml | head -n1)"
-        event="$${CI_PIPELINE_EVENT}"
-        branch="$${CI_COMMIT_BRANCH:-}"
         tag_name="$${CI_COMMIT_TAG:-}"
+        if [ "$${CI_PIPELINE_EVENT}" = "manual" ] && [ "$${CI_COMMIT_BRANCH:-}" != "dev" ]; then
+          tag_name="$$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null || true)"
+          if [ -z "$${tag_name}" ]; then
+            echo "A manual build outside dev needs a version tag on its commit" >&2
+            exit 1
+          fi
+        fi
 
-        if [ "$${event}" = "tag" ]; then
+        if [ -n "$${tag_name}" ]; then
           version="$${tag_name#v}"
+          if printf '%s\n' "$${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then
+            tags="$${version} latest"
+          elif printf '%s\n' "$${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$$'; then
+            tags="$${version} rc"
+          else
+            echo "Version tags look like v1.2.3 or v1.2.3-rc.1, got $${tag_name}" >&2
+            exit 1
+          fi
           local_repo=registry:5000/typetype/signals
           ghcr_repo=ghcr.io/typetype-video/typetype-signals
-          tags="$${version} $${tag_name} latest"
-        elif [ "$${branch}" = "dev" ]; then
+        else
+          base_version="$$(sed -n 's/^version = "\([^"]*\)".*/\1/p' pyproject.toml | head -n1)"
           version="$${base_version}-dev.$${CI_PIPELINE_NUMBER}"
           local_repo=registry:5000/typetype/signals-beta
           ghcr_repo=ghcr.io/typetype-video/typetype-signals-beta
           tags="dev beta latest $${version}"
-        else
-          version="$${base_version}"
-          local_repo=registry:5000/typetype/signals
-          ghcr_repo=ghcr.io/typetype-video/typetype-signals
-          tags="main latest $${version}"
         fi
 
         {
@@ -94,6 +102,7 @@ steps:
 
         docker build --pull --platform linux/amd64 \
           --provenance=false --sbom=false \
+          --build-arg "APP_VERSION=$${VERSION}" \
           --build-arg "REVISION=$${CI_COMMIT_SHA}" \
           --build-arg "BUILD_TIME=$${build_time}" \
           -t "$${LOCAL_REPO}:$${VERSION}" .
@@ -120,11 +129,10 @@ steps:
     when:
       - event: push
         branch: dev
-      - event: push
-        branch: main
       - event: tag
       - event: manual
-        branch: main
+        branch:
+          exclude: dev
     environment:
       DOCKER_HOST: tcp://docker:2375
       GHCR_USER:
@@ -147,6 +155,7 @@ steps:
 
         docker build --pull --platform linux/arm64 \
           --provenance=false --sbom=false \
+          --build-arg "APP_VERSION=$${VERSION}" \
           --build-arg "REVISION=$${CI_COMMIT_SHA}" \
           --build-arg "BUILD_TIME=$${build_time}" \
           -t "$${LOCAL_REPO}:$${VERSION}-arm64" .
@@ -167,11 +176,10 @@ steps:
     image: docker:29.10.2-cli@sha256:7033d6e9290fd5ef08d3844decb87257ec87670a62865d5be57f8fa10bbb3a08
     depends_on: [publish-amd64, publish-arm64]
     when:
-      - event: push
-        branch: main
       - event: tag
       - event: manual
-        branch: main
+        branch:
+          exclude: dev
     environment:
       DOCKER_HOST: tcp://docker:2375
       GHCR_USER:
