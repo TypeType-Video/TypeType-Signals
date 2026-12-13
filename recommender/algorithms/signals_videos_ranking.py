@@ -9,6 +9,7 @@ import numpy as np
 from ..base import Pool, Run, drop_unwanted, make_row, score
 from ..catalogue import video_id
 from ..contract_rank import Because, Reason, Row
+from ..dislikes import DISLIKE_WEIGHT, Dislikes
 
 if TYPE_CHECKING:
     from .signals_videos import SignalsVideos
@@ -102,12 +103,18 @@ class VideosRanking:
         """How close each candidate is to each subject, and which ones a hidden subject refuses."""
         centroids = np.array([subject.centroid for subject in self.found])
         self.closeness = np.zeros((len(self.urls), len(self.found)))
+        self.dislikes = Dislikes(self.run.snapshot)
+        self.disliked_subjects = np.zeros(len(self.urls))
         rows_read = [i for i, ok in enumerate(self.read) if ok]
         hidden = [s.centroid for s in self.algorithm.all_subjects(self.run.snapshot) if s.muted]
         refused: set[int] = set()
         if rows_read:
             vectors = self.algorithm.embedder.embed([self.texts[i] for i in rows_read])
             self.closeness[rows_read] = vectors @ centroids.T
+            if self.dislikes.has_subjects:
+                self.disliked_subjects[rows_read] = self.dislikes.subjects(
+                    vectors, self.algorithm.embedder
+                )
             if hidden:
                 # Close to a subject the person hid: left out, whatever else it is close to.
                 far = (vectors @ np.array(hidden).T).max(axis=1)
@@ -145,6 +152,10 @@ class VideosRanking:
             views = self.pool.videos[url].view_count or 0
             popularity = math.log1p(views) / math.log1p(most) if most else 0.0
             self.best[url] = index
+            disliked = max(
+                self.dislikes.creator(self.pool.videos[url].uploader_url),
+                float(self.disliked_subjects[i]),
+            )
             self.totals[url] = score(
                 self.run,
                 url,
@@ -156,6 +167,7 @@ class VideosRanking:
                     "related": RELATED_BONUS
                     * any(source.kind == "related" for source in self.pool.sources[url]),
                     **({"draw": DRAW * rng.random()} if varies else {}),
+                    **({"disliked": -DISLIKE_WEIGHT * disliked} if disliked else {}),
                 },
             )
 

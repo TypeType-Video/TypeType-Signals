@@ -1,4 +1,6 @@
 """Home feed algorithms for TypeType."""
 
-# Semantic versioning (https://semver.org). While it starts with 0, anything may still change.
-__version__ = "0.0.1"
+import os
+
+# The release image names its own version, the one every TypeType service shares.
+__version__ = os.environ.get("RECOMMENDER_VERSION", "").strip() or "1.23.0"

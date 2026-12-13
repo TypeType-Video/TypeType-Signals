@@ -4,9 +4,6 @@
   <p>An algorithm you control.</p>
 </div>
 
-> **Experimental.** Version 0.0.1. Nothing here is settled: the algorithms, their settings
-> and what they show will change. Do not rely on it.
-
 Today, every recommendation algorithm pushes you to watch without end, and none of them
 tells you how. TypeType is proud to present our vision of something else: an algorithm that
 is transparent, and that you control.
@@ -66,7 +63,7 @@ It needs:
 - PostgreSQL with the `pgvector` extension, and the cache the stack already has.
 
 It is added to the TypeType stack with one file. The steps, and how to remove it, are in the
-[stack's README](https://github.com/TypeType-Video/TypeType#optional-recommender-experimental).
+[stack's README](https://github.com/TypeType-Video/TypeType#optional-recommender).
 Every setting comes from the environment and is listed in the
 [TypeType documentation](https://typetype-video.github.io/Docs-TypeType/).
 

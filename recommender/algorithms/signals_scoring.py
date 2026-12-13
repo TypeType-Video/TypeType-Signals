@@ -10,9 +10,11 @@ from ..base import (
     Run,
     drop_unwanted,
     looks_short,
+    refused,
     score,
 )
 from ..contract_rank import Because, Candidate
+from ..dislikes import Dislikes
 from ..embeddings import Embedder
 from ..signals_profile import MINUTE, Group
 from .signals_constants import (
@@ -125,12 +127,13 @@ class Scoring:
             if u in again_urls and any(src.ref == "watch_again" for src in self.pool.sources[u])
         }
         drop_unwanted(self.run, self.pool, seen=True, shorts=False)
+        unwanted = refused(self.snapshot)
         for url, (video, from_sources) in kept_again.items():  # seen on purpose: their own row
             if (
                 url not in self.pool.videos
                 and video.uploader_url not in set(self.snapshot.overrides.muted_channels)
                 and not looks_short(video)
-                and url not in {item.video_url for item in self.snapshot.not_interested}
+                and url not in unwanted
             ):
                 self.pool.videos[url], self.pool.sources[url] = video, from_sources
         for url in self.pool.urls():
@@ -168,6 +171,8 @@ class Scoring:
         self.now = self.snapshot.context.now
         self.column = {g.id: j for j, g in enumerate(self.scorable)}
         self.anchor_of = {item.video_url: item.id for item in self.snapshot.history}
+        self.dislikes = Dislikes(self.snapshot)
+        self.disliked_subjects = np.zeros(len(self.ranked))
         self.similarity = self._similarity()
 
         self.totals: dict[str, float] = {}
@@ -196,6 +201,7 @@ class Scoring:
             if best and closeness >= ROW_FLOOR:
                 self.topic_of[url] = best
             factors = self._factors(video, seed, same, topic)
+            factors |= self._disliked(index, video)
             self.totals[url] = score(self.run, url, factors)
             if seed_ref:
                 self.seed_of[url] = seed_ref
@@ -219,10 +225,10 @@ class Scoring:
         return self.scorable[j], float(self.similarity[index, j])
 
     def _similarity(self) -> np.ndarray:
-        """How close each candidate's title is to each interest: read now within the budget,
-        the rest in the background for the next page."""
+        """How close each candidate's title is to each interest (and to the disliked titles):
+        read now within the budget, the rest in the background for the next page."""
         similarity = np.zeros((len(self.ranked), len(self.scorable)))
-        if not self.ranked or not self.scorable:
+        if not self.ranked or not (self.scorable or self.dislikes.has_subjects):
             return similarity
         texts = [
             f"{self.pool.videos[u].title} — {self.pool.videos[u].uploader_name}"
@@ -233,7 +239,12 @@ class Scoring:
         )
         if now_rows:
             vectors = self.algorithm.embedder.embed([texts[i] for i in now_rows])
-            similarity[now_rows] = vectors @ np.array([g.centroid for g in self.scorable]).T
+            if self.scorable:
+                similarity[now_rows] = vectors @ np.array([g.centroid for g in self.scorable]).T
+            if self.dislikes.has_subjects:
+                self.disliked_subjects[now_rows] = self.dislikes.subjects(
+                    vectors, self.algorithm.embedder
+                )
         if later:
             self.algorithm.embedder.prefetch(later)
         return similarity
@@ -293,6 +304,13 @@ class Scoring:
         if self.values.flag("random_enabled"):
             factors["draw"] = self.rng.uniform(0, self.values.number("draw_weight"))
         return factors
+
+    def _disliked(self, index: int, video: Candidate) -> dict[str, float]:
+        """What the dislikes of its creator, or of its subject, take from a candidate."""
+        disliked = max(
+            self.dislikes.creator(video.uploader_url), float(self.disliked_subjects[index])
+        )
+        return {"disliked": -self.values.number("w_dislike") * disliked} if disliked else {}
 
     def _seed_reasons(self, url: str, seed_ref: str | None, factors: dict) -> list[Because]:
         """Why the candidate is here when something watched brought it."""

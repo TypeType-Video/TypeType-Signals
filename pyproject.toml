@@ -1,29 +1,29 @@
 [project]
 name = "typetype-recommender"
-version = "0.0.1"
+version = "1.23.0"
 description = "Home feed algorithms for TypeType, chosen by the people who use them."
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi==0.162.0",
-    "uvicorn[standard]==0.54.0",
-    "pydantic==2.14.1",
+    "fastapi==0.168.0",
+    "uvicorn[standard]==0.56.0",
+    "pydantic==2.14.4",
     "numpy>=1.26,<3",
-    "onnxruntime==1.31.0",
+    "onnxruntime==1.32.0",
     "tokenizers==0.23.3",
-    "huggingface-hub>=1.33.0",
+    "huggingface-hub>=2.7.0",
     "psycopg[binary,pool]>=3.2,<4",
     "pgvector>=0.3,<1",
-    "redis>=5,<7",
+    "redis>=8,<9",
     "msgspec>=0.18,<1",
 ]
 
 [dependency-groups]
 dev = [
-    "pytest==9.1.1",
-    "httpx==0.28.1",
-    "ruff==0.17.2",
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+    "ruff==0.17.7",
 ]
 
 [tool.ruff]
