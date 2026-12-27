@@ -38,7 +38,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import cache
+from functools import cache, lru_cache
 from typing import Protocol
 
 import numpy as np
@@ -161,6 +161,8 @@ def _normalize(vectors: np.ndarray) -> np.ndarray:
     return vectors / np.where(norms == 0, 1, norms)
 
 
+# A page asks for the same titles several times, and the next page for most of them again.
+@lru_cache(maxsize=50_000)
 def _clean(text: str) -> str:
     # Shouting in capitals and hashtags change what the model sees, not what the video is about.
     return re.sub(r"#\w+", " ", text).lower().strip()
