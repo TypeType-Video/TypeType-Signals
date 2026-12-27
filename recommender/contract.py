@@ -96,6 +96,8 @@ class HistoryItem(Record, kw_only=True, gc=False):
     # Times estimated from an ordered history without dates are not used for time of day.
     watched_at_precision_s: int = 0
     is_short: bool = False
+    # Told by the Server; false from a Server that does not tell.
+    music: bool = False
 
     def __post_init__(self) -> None:
         self.channel_url = canonical_channel_url(self.channel_url)
@@ -136,6 +138,8 @@ class Overrides(Model):
     # counts as an interest they pinned, even with nothing watched about it yet.
     custom_interests: list[str] = []
     session_reset_at: int | None = None
+    # The person wants no music on the home: candidates Server marks as music are left out.
+    hide_music: bool = False
 
 
 class AlgorithmChoice(Model):

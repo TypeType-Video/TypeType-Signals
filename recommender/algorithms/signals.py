@@ -66,6 +66,7 @@ from .signals_constants import (
     TRENDING_LIMIT,
     WARM_MIN_WATCHED,
 )
+from .signals_quiet import Quiet
 from .signals_ranking import rank_page
 from .signals_specs import SPECS
 
@@ -201,9 +202,11 @@ class Signals(Algorithm):
         if c.rewatched:
             again = [item.video_url for item in c.rewatched]
             sources.append(Source(kind="videos", urls=again, limit=len(again), ref="watch_again"))
-        sources += self._related_sources(c, snapshot, values.whole("related_per_seed"), rotate)
-        sources += self._search_sources(c, values.whole("search_per_topic"), rotate)
-        sources += self._catalogue_sources(c, snapshot, values, rotate)
+        quiet = Quiet(snapshot)
+        related = values.whole("related_per_seed")
+        sources += self._related_sources(c, snapshot, related, rotate, quiet)
+        sources += self._search_sources(c, values.whole("search_per_topic"), rotate, quiet)
+        sources += self._catalogue_sources(c, snapshot, values, rotate, quiet)
         if snapshot.subscriptions and values.number("subscriptions_share") > 0:
             sources.append(Source(kind="subscription_feed", limit=FEED_LIMIT))
         if values.number("trending_share") > 0:
@@ -212,7 +215,7 @@ class Signals(Algorithm):
 
     @staticmethod
     def _related_sources(
-        c: Conclusions, snapshot: Snapshot, related: int, rotate: Rotation
+        c: Conclusions, snapshot: Snapshot, related: int, rotate: Rotation, quiet: Quiet
     ) -> list[Source]:
         """Videos related to what was just watched, and to one video of each interest."""
         if not related:
@@ -225,25 +228,34 @@ class Signals(Algorithm):
         recent = [b.item for b in c.boosts[:BOOST_SEEDS]]
         recent += [i for i in c.latest if i.video_url not in {r.video_url for r in recent}]
         for item in recent:
+            if quiet.video(item.video_url):
+                continue
             asked.add(item.video_url)
             sources.append(
                 Source(kind="related", video_url=item.video_url, limit=related, ref=item.id)
             )
         groups = sorted(
-            (g for g in c.groups if not g.muted and not g.ignored),
+            (g for g in c.groups if not g.muted and not g.ignored and not quiet.group(g)),
             key=lambda g: (not g.pinned, -g.weight_now),
         )
         for group in rotate(groups, CORE_GROUPS, GROUP_SEEDS):
-            anchor = next((urls[m] for m in group.members if urls.get(m) not in asked), None)
+            free = (urls[m] for m in group.members if m in urls and urls[m] not in asked)
+            anchor = next((url for url in free if not quiet.video(url)), None)
             if anchor:
                 asked.add(anchor)
                 sources.append(
                     Source(kind="related", video_url=anchor, limit=related, ref=group.id)
                 )
+        for item in quiet.instead(snapshot, asked, BOOST_SEEDS + GROUP_SEEDS - len(sources)):
+            sources.append(
+                Source(kind="related", video_url=item.video_url, limit=related, ref=item.id)
+            )
         return sources
 
     @staticmethod
-    def _search_sources(c: Conclusions, per_topic: int, rotate: Rotation) -> list[Source]:
+    def _search_sources(
+        c: Conclusions, per_topic: int, rotate: Rotation, quiet: Quiet
+    ) -> list[Source]:
         """A search by the words of the subjects the person added, and of a few interests."""
         # A subject the person added has nothing watched to start from: it is always searched.
         sources = [
@@ -267,6 +279,7 @@ class Signals(Algorithm):
                 and g.named
                 and g.keywords
                 and not g.id.startswith(CUSTOM_PREFIX)
+                and not quiet.group(g)
             ),
             key=lambda g: (not g.pinned, -g.weight_now),
         )
@@ -277,7 +290,7 @@ class Signals(Algorithm):
 
     @staticmethod
     def _catalogue_sources(
-        c: Conclusions, snapshot: Snapshot, values: Values, rotate: Rotation
+        c: Conclusions, snapshot: Snapshot, values: Values, rotate: Rotation, quiet: Quiet
     ) -> list[Source]:
         """Popular videos of the main channels, those just watched through first."""
         catalogue = values.whole("catalogue_per_channel")
@@ -287,7 +300,7 @@ class Signals(Algorithm):
         lasting = values.number("long_term_min_watched")
         boosted = [b.item.channel_url for b in c.boosts if (b.item.watched_share or 0) >= lasting]
         ordered = boosted + [ch.url for ch in c.channels if not ch.ignored]
-        candidates = [u for u in dict.fromkeys(ordered) if u not in muted]
+        candidates = [u for u in dict.fromkeys(ordered) if u not in muted and not quiet.channel(u)]
         sources = []
         for url in rotate(candidates, len(boosted) + CORE_CHANNELS, CATALOGUE_CHANNELS):
             channel = c.channel(url)
