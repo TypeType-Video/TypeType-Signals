@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 import msgspec
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from . import __version__, between_requests, engine, history_cache, registry
@@ -14,9 +14,11 @@ from .contract import Plan, Snapshot, read_history_upload
 from .contract_algorithms import AlgorithmList
 from .contract_profile import Profile, TopicRequest, TopicResponse
 from .contract_rank import CatalogueStatus, CatalogueUpload, RankRequest, RankResponse
+from .contract_shorts import read_shorts_request
 from .embeddings import default_embedder
 from .remote_embeddings import EmbeddingError
 from .settings import secret, text
+from .shorts import next_shorts
 
 TOKEN = secret("RECOMMENDER_INTERNAL_TOKEN")
 
@@ -132,3 +134,18 @@ def topics(request: TopicRequest) -> TopicResponse:
 @app.post("/v1/profile", dependencies=[Depends(internal)], response_model_by_alias=True)
 def profile(snapshot: Snapshot) -> Profile:
     return known(lambda: engine.profile(snapshot))
+
+
+@app.post("/v1/shorts/next", dependencies=[Depends(internal)])
+async def shorts(request: Request) -> Response:
+    """The next Shorts, chosen from what Server sent, and what it should fetch for later."""
+    answer = await run_in_threadpool(_next_shorts, await request.body())
+    return Response(answer, media_type="application/json")
+
+
+def _next_shorts(raw: bytes) -> bytes:
+    try:
+        request = read_shorts_request(raw)
+    except msgspec.MsgspecError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return msgspec.json.encode(known(lambda: next_shorts(request, default_embedder())))

@@ -20,6 +20,9 @@ COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 ENV PATH="/app/.venv/bin:$PATH" RECOMMENDER_MODEL_CACHE=/models HF_HOME=/models/huggingface
 ENV MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=65536
+# One request, one thread: threads of its own made a page of Shorts wait for its neighbours (57 ms against
+# 163 ms late in a visit, 2026-12-27) and saved no time on the largest history.
+ENV OPENBLAS_NUM_THREADS=1
 ARG APP_VERSION=
 ARG REVISION=unknown
 ARG BUILD_TIME=unknown
