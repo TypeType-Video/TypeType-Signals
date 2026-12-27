@@ -14,6 +14,7 @@ import numpy as np
 
 from .contract_shorts import PickedShort, Short, ShortReason, ShortsAnswer, ShortsRequest
 from .embeddings import Embedder, foreground
+from .shorts_attention import attention
 from .shorts_meaning import Meaning
 from .shorts_taste import Taste, liked, nameless, taste_of, title_words
 from .shorts_wanted import wanted_channels, wanted_subjects
@@ -42,6 +43,10 @@ EXPLORE_EVERY_NEW = 2
 LEARNED_ENOUGH = 5
 UNKNOWN = (-0.35, 0.12)
 CHANNEL_GAP = 12
+# YouTube brings a channel someone likes back after 4 Shorts, hardly ever sooner (4,763 Shorts of
+# one account, 2026-12-27).
+LIKED_GAP = 4
+LIKED_CHANNEL = 0.35
 WINDOW = 10
 ALIKE_MOST = 6
 FOLLOWED_MOST = 1
@@ -76,6 +81,7 @@ def scored(
     parts = [title_words(short.title) for short in request.candidates]
     rarity = _rarity(parts)
     sense = senses(set(rarity), taste, embedder)
+    heard = attention(request.candidates, taste, embedder)
     pool = []
     for i, short in enumerate(request.candidates):
         by = {
@@ -87,6 +93,7 @@ def scored(
         affinity = sum(by.values())
         score = (
             affinity
+            + float(heard[i])
             + GAIN_WEIGHT * short.gain
             + FRESH_WEIGHT * _fresh(short, request.now)
             + VIEWS_WEIGHT * _renown(short.views)
@@ -155,6 +162,7 @@ class Arrangement:
         self._meaning = meaning
         self._scores = np.array([s.score for s in pool])
         self._affinities = np.array([s.affinity for s in pool])
+        self._liked = {c for c, weight in taste.channels.items() if weight >= LIKED_CHANNEL}
         self._every = EXPLORE_EVERY if taste.learned >= LEARNED_ENOUGH else EXPLORE_EVERY_NEW
         self._unsure = 1 - min(taste.received / WELL_RECEIVED, 1)
         self._free = np.ones(len(pool), dtype=bool)
@@ -188,7 +196,9 @@ class Arrangement:
         return None
 
     def _first(self, scores: np.ndarray, gap: int) -> int | None:
-        channels = {s.channel_url for s in self._recent[-gap:]} - {""}
+        near = {s.channel_url for s in self._recent[-min(gap, LIKED_GAP) :]}
+        channels = {s.channel_url for s in self._recent[-gap:]} - self._liked | near
+        channels -= {""}
         titles = {s.title for s in self._recent[-40:]}
         full = sum(s.followed for s in self._recent[-WINDOW:]) >= FOLLOWED_MOST
         for index in np.argsort(-scores, kind="stable"):

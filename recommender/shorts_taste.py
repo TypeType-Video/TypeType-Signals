@@ -62,6 +62,17 @@ LANGUAGES_KNOWN = 4
 
 
 @dataclass
+class Viewing:
+    """One of the last Shorts: how it was received, how many came since, and how long ago."""
+
+    title: str
+    channel_url: str
+    gain: float
+    since: int
+    days: float
+
+
+@dataclass
 class Taste:
     """Titles with what each weighs, and the weight of words, channels and subjects."""
 
@@ -73,6 +84,8 @@ class Taste:
     subjects: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     # How many liked titles are in each language.
     languages: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    # Newest first.
+    viewings: list[Viewing] = field(default_factory=list)
     learned: int = 0
     # How the last Shorts were received, from 0 (all skipped) to 1.
     received: float = 0
@@ -183,6 +196,10 @@ def taste_of(request: ShortsRequest) -> Taste:
             fade *= changed[watch.subject, gain > 0]
             changed[watch.subject, gain < 0] *= max(0, 1 - CHANGE_OF_MIND * abs(gain))
         taste.add(watch, gain * fade)
+        if watch.title:
+            taste.viewings.append(
+                Viewing(title_text(watch.title), watch.channel_url, gain, since, days)
+            )
     if request.finished:
         weight = min(FINISHED_GAIN, FINISHED_TOTAL / len(request.finished))
         for video in request.finished:
