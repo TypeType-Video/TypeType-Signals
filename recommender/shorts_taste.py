@@ -11,11 +11,13 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import lru_cache
+from itertools import pairwise
 
 import numpy as np
 
 from .contract_shorts import FinishedVideo, ShortsRequest, ShortWatch
 from .labels import words
+from .shorts_language import language_of
 
 DAY_MS = 86_400_000
 GLANCE_S = 2.0
@@ -53,6 +55,10 @@ COMMON = frozenset(
 )
 _HASHTAG = re.compile(r"#(\w+)")
 _MARKS = re.compile(r"[#_|]+")
+_SAID = re.compile(r"[^\W_]+")
+_TAGGED = re.compile(r"[#@]\S+")
+# So many liked titles of a known language before the others are put behind.
+LANGUAGES_KNOWN = 4
 
 
 @dataclass
@@ -65,6 +71,8 @@ class Taste:
     tags: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     channels: dict[str, float] = field(default_factory=lambda: defaultdict(float))
     subjects: dict[str, float] = field(default_factory=lambda: defaultdict(float))
+    # How many liked titles are in each language.
+    languages: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     learned: int = 0
     # How the last Shorts were received, from 0 (all skipped) to 1.
     received: float = 0
@@ -73,6 +81,8 @@ class Taste:
         if watch.title:
             self.titles.append(title_text(watch.title))
             self.weights.append(weight)
+            if weight > 0 and (language := language_of(watch.title)):
+                self.languages[language] += 1
         # A title full of words, or of hashtags, says less with each of them.
         for names, total in (
             (title_words(watch.title), self.words),
@@ -84,6 +94,13 @@ class Taste:
             self.channels[watch.channel_url] += weight
         if subject := getattr(watch, "subject", ""):
             self.subjects[subject] += weight
+
+    def foreign(self, title: str) -> bool:
+        """A title in a language the person never liked anything in, once theirs are known."""
+        if sum(self.languages.values()) < LANGUAGES_KNOWN:
+            return False
+        language = language_of(title)
+        return bool(language) and language not in self.languages
 
 
 # The same Shorts are offered again and again, to everyone: reading their titles once halves the
@@ -102,10 +119,24 @@ def title_text(title: str) -> str:
     return " ".join(kept) or title
 
 
+def neighbours(title: str, name: str) -> list[str]:
+    """This word of a title with the one before it, and with the one after it."""
+    said = title_words(title)
+    order = [word for word in _SAID.findall(title.lower()) if word in said]
+    pairs = [f"{a} {b}" for a, b in pairwise(order) if name in (a, b) and a != b]
+    return list(dict.fromkeys(pairs))
+
+
 @lru_cache(maxsize=50_000)
 def hashtags(title: str) -> tuple[str, ...]:
     tags = dict.fromkeys(tag.lower() for tag in _HASHTAG.findall(title))
     return tuple(t for t in tags if t not in COMMON and len(t) >= 3 and not t.isdigit())
+
+
+@lru_cache(maxsize=50_000)
+def nameless(title: str) -> bool:
+    """Nothing but hashtags, or nothing at all."""
+    return not any(letter.isalpha() for letter in _TAGGED.sub(" ", title))
 
 
 def liked(weight: float) -> float:

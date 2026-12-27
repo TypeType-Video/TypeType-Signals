@@ -15,8 +15,9 @@ import numpy as np
 from .contract_shorts import PickedShort, Short, ShortReason, ShortsAnswer, ShortsRequest
 from .embeddings import Embedder, foreground
 from .shorts_meaning import Meaning
-from .shorts_taste import Taste, liked, taste_of, title_words
+from .shorts_taste import Taste, liked, nameless, taste_of, title_words
 from .shorts_wanted import wanted_channels, wanted_subjects
+from .shorts_words import senses
 
 MEANING_WEIGHT = 1.0
 WORDS_WEIGHT = 0.8
@@ -27,6 +28,10 @@ FRESH_WEIGHT = 0.12
 VIEWS_WEIGHT = 0.12
 FOLLOWED_BONUS = 0.12
 LUCK = 0.05
+# Titles of hashtags alone: 1 in 77 of what YouTube gives, 1 in 11 of our shelves (2026-12-27). A
+# thousand people like them hardly less, and refuse them 1.4 times as often.
+NAMELESS_MALUS = 0.2
+FOREIGN_MALUS = 0.5
 # What the person was never shown is worth trying, all the more while the last ones are skipped.
 NEW_WEIGHT = 0.8
 WELL_RECEIVED = 0.35
@@ -54,7 +59,7 @@ def next_shorts(request: ShortsRequest, embedder: Embedder) -> ShortsAnswer:
     with foreground():
         taste = taste_of(request)
         meaning = Meaning(request, taste, embedder)
-    pool = scored(request, taste, meaning)
+    pool = scored(request, taste, meaning, embedder)
     picked = Arrangement(request, taste, meaning, pool).picked()
     return ShortsAnswer(
         videos=[PickedShort(url=s.short.url, reason=s.reason) for s in picked],
@@ -63,16 +68,19 @@ def next_shorts(request: ShortsRequest, embedder: Embedder) -> ShortsAnswer:
     )
 
 
-def scored(request: ShortsRequest, taste: Taste, meaning: Meaning) -> list[Scored]:
+def scored(
+    request: ShortsRequest, taste: Taste, meaning: Meaning, embedder: Embedder
+) -> list[Scored]:
     """Each candidate with what the person would think of it, in the order they came."""
     luck = random.Random(request.seed)
     parts = [title_words(short.title) for short in request.candidates]
     rarity = _rarity(parts)
+    sense = senses(set(rarity), taste, embedder)
     pool = []
     for i, short in enumerate(request.candidates):
         by = {
             "taste": MEANING_WEIGHT * float(meaning.liking[i])
-            + WORDS_WEIGHT * _words_liked(parts[i], taste, rarity),
+            + WORDS_WEIGHT * _words_liked(parts[i], taste, rarity, sense),
             "channel": CHANNEL_WEIGHT * liked(taste.channels.get(short.channel_url, 0)),
             "subject": SUBJECT_WEIGHT * liked(taste.subjects.get(short.subject, 0)),
         }
@@ -83,6 +91,8 @@ def scored(request: ShortsRequest, taste: Taste, meaning: Meaning) -> list[Score
             + FRESH_WEIGHT * _fresh(short, request.now)
             + VIEWS_WEIGHT * _renown(short.views)
             + FOLLOWED_BONUS * short.followed
+            - NAMELESS_MALUS * nameless(short.title)
+            - FOREIGN_MALUS * taste.foreign(short.title)
             - LUCK * math.log(-math.log(min(max(luck.random(), 1e-6), 1 - 1e-6)))
         )
         reason = _reason(short, by, affinity, meaning.nearest_title(i))
@@ -109,11 +119,17 @@ def _rarity(parts: list[tuple[str, ...]]) -> dict[str, float]:
     return {word: math.log(1 + len(parts) / n) for word, n in counts.items()}
 
 
-def _words_liked(some: tuple[str, ...], taste: Taste, rarity: dict[str, float]) -> float:
+def _words_liked(
+    some: tuple[str, ...], taste: Taste, rarity: dict[str, float], sense: dict[str, float]
+) -> float:
     total = sum(rarity[word] for word in some)
     if not total:
         return 0
-    told = sum(rarity[word] * liked(taste.words[word]) for word in some if word in taste.words)
+    told = sum(
+        rarity[word] * liked(taste.words[word]) * sense.get(word, 1)
+        for word in some
+        if word in taste.words
+    )
     return told / math.sqrt(total * max(total, 8))
 
 
