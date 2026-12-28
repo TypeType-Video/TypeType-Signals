@@ -94,12 +94,18 @@ def foreground() -> Iterator[None]:
                 _no_request.set()
 
 
+def wait_for_pages() -> None:
+    _no_request.wait()
+
+
 class VectorStore(Protocol):
     """Where title vectors are kept beyond the process's own memory."""
 
     def get(self, texts: list[str]) -> dict[str, np.ndarray]: ...
 
     def put(self, vectors: dict[str, np.ndarray]) -> None: ...
+
+    def forget(self, days: int) -> None: ...
 
 
 def _hash(text: str) -> bytes:
@@ -145,6 +151,18 @@ class PostgresVectorStore:
                     "INSERT INTO title_vectors (model, text_hash, text, vector) "
                     "VALUES (%s, %s, %s, %s) ON CONFLICT (model, text_hash) DO NOTHING",
                     [(self._model, _hash(t), t, v.astype(np.float32)) for t, v in vectors.items()],
+                )
+        except Exception as error:  # noqa: BLE001
+            self._database.failed(error)
+
+    def forget(self, days: int) -> None:
+        """Lets go of the vectors made longer ago."""
+        try:
+            with self._database.connection() as connection:
+                connection.execute(
+                    "DELETE FROM title_vectors "
+                    "WHERE model = %s AND created_at < now() - make_interval(days => %s)",
+                    [self._model, days],
                 )
         except Exception as error:  # noqa: BLE001
             self._database.failed(error)
@@ -297,7 +315,7 @@ class ModelEmbedder:
 
     def _drain(self) -> None:
         while True:
-            _no_request.wait()
+            wait_for_pages()
             try:
                 batch = [self._pending.get(timeout=1)]
             except queue.Empty:
