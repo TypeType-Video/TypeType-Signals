@@ -5,6 +5,7 @@ word, or the two neighbours in a title, closest to what those titles share: "far
 a Short called "Aura farming", brings back tractors, and gives way to "aura farming".
 """
 
+import math
 from collections import Counter
 from functools import lru_cache
 
@@ -87,7 +88,7 @@ def _told(
     likeness = embedder.embed(known) @ (shared / max(float(np.linalg.norm(shared)), 1e-6))
     return {
         name: float(close)
-        + CARRIED * np.log2(here[name])
+        + CARRIED * math.log2(here[name])
         - ELSEWHERE * (1 - here[name] / max(carried[name], here[name]))
         for name, close in zip(known, likeness, strict=True)
     }

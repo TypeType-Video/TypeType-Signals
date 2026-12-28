@@ -18,7 +18,8 @@ from .pictures import Pictures
 from .shorts_enough import had_enough
 from .shorts_meaning import Meaning
 from .shorts_memory import Memory
-from .shorts_taste import Taste, liked, nameless, taste_of, title_words
+from .shorts_taste import Taste, liked, nameless, taste_of, title_text, title_words
+from .shorts_titles import Titles
 from .shorts_wanted import wanted_channels, wanted_subjects
 from .shorts_words import senses
 
@@ -74,6 +75,7 @@ def next_shorts(
 ) -> ShortsAnswer:
     with foreground():
         taste = taste_of(request)
+        embedder = Titles(_titles(request, taste), embedder)
         meaning = Meaning(request, taste, embedder)
         memory = Memory(request.memory, embedder, pictures)
         kept = memory.learn(taste.viewings)
@@ -86,6 +88,11 @@ def next_shorts(
         memory=kept,
         pictures=_unseen(picked, pool, pictures),
     )
+
+
+def _titles(request: ShortsRequest, taste: Taste) -> list[str]:
+    shorts = (*request.candidates, *request.recent)
+    return [*(title_text(short.title) for short in shorts), *taste.titles]
 
 
 def _unseen(picked: list[Scored], pool: list[Scored], pictures: Pictures | None) -> list[str]:
@@ -115,11 +122,16 @@ def scored(
     lasting = MEMORY_WEIGHT * memory.foretells(request.candidates)
     enough = had_enough(request.candidates, taste.viewings, embedder)
     lasting -= enough * (lasting - min(lasting.min(initial=0), 0))
+    told = {
+        word: rare * liked(taste.words[word]) * sense.get(word, 1)
+        for word, rare in rarity.items()
+        if word in taste.words
+    }
     pool = []
     for i, short in enumerate(request.candidates):
         by = {
             "taste": MEANING_WEIGHT * float(meaning.liking[i])
-            + WORDS_WEIGHT * _words_liked(parts[i], taste, rarity, sense),
+            + WORDS_WEIGHT * _words_liked(parts[i], rarity, told),
             "channel": CHANNEL_WEIGHT * liked(taste.channels.get(short.channel_url, 0)),
             "subject": SUBJECT_WEIGHT * liked(taste.subjects.get(short.subject, 0)),
         }
@@ -159,18 +171,11 @@ def _rarity(parts: list[tuple[str, ...]]) -> dict[str, float]:
     return {word: math.log(1 + len(parts) / n) for word, n in counts.items()}
 
 
-def _words_liked(
-    some: tuple[str, ...], taste: Taste, rarity: dict[str, float], sense: dict[str, float]
-) -> float:
+def _words_liked(some: tuple[str, ...], rarity: dict[str, float], told: dict[str, float]) -> float:
     total = sum(rarity[word] for word in some)
     if not total:
         return 0
-    told = sum(
-        rarity[word] * liked(taste.words[word]) * sense.get(word, 1)
-        for word in some
-        if word in taste.words
-    )
-    return told / math.sqrt(total * max(total, 8))
+    return sum(told.get(word, 0) for word in some) / math.sqrt(total * max(total, 8))
 
 
 def _fresh(short: Short, now: int) -> float:

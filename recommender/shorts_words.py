@@ -30,10 +30,13 @@ def senses(names: set[str], taste: Taste, embedder: Embedder) -> dict[str, float
     there = [titles[i] for i in ready([taste.titles[i] for i in titles], embedder)]
     if not known or not there:
         return {}
+    # A word is compared with its own titles only: one likeness in a hundred serves.
     row = {title: i for i, title in enumerate(there)}
-    close = embedder.embed(known) @ embedder.embed([taste.titles[i] for i in there]).T
-    told = {}
-    for word, likeness in zip(known, close, strict=True):
-        if rows := [row[i] for i in carried[word] if i in row]:
-            told[word] = float(np.clip((likeness[rows].mean() - NOTHING) / (ALL - NOTHING), 0, 1))
-    return told
+    pairs = [(n, row[i]) for n, word in enumerate(known) for i in carried[word] if i in row]
+    words, rows = np.array(pairs, dtype=int).reshape(-1, 2).T
+    read = embedder.embed([taste.titles[i] for i in there])
+    likeness = np.einsum("ij,ij->i", embedder.embed(known)[words], read[rows])
+    counts = np.bincount(words, minlength=len(known))
+    shared = np.bincount(words, likeness, minlength=len(known)) / np.maximum(counts, 1)
+    told = np.clip((shared - NOTHING) / (ALL - NOTHING), 0, 1).tolist()
+    return {word: told[n] for n, word in enumerate(known) if counts[n]}

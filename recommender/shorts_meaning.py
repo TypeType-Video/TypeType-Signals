@@ -44,23 +44,26 @@ class Meaning:
         self.liking = np.zeros(self._count)
         self._new = np.full(self._count, UNREAD)
         self._nearest = np.full(self._count, -1)
-        self._given = ready(titles, embedder)
-        self._place = {index: row for row, index in enumerate(self._given)}
-        self._vectors = embedder.embed([titles[i] for i in self._given])
-        if self._given:
+        given = ready(titles, embedder)
+        self._given = np.array(given, dtype=int)
+        self._place = {index: row for row, index in enumerate(given)}
+        self._vectors = embedder.embed([titles[i] for i in given])
+        if given:
             self._new[self._given] = 1.0
             self._untried *= self._typical(embedder)
             self._around = _near(self._vectors @ self._vectors.T)
             self._compare(taste, embedder)
         recent = [title_text(short.title) for short in request.recent]
-        there = set(ready(recent, embedder)) if self._given else set()
-        self._shown = [
-            self._vectors @ embedder.embed([title])[0] if i in there else None
-            for i, title in enumerate(recent)
-        ]
-        for likeness in self._shown:
-            self._seen(likeness)
-        self._given_subjects = [short.subject for short in request.recent]
+        there = ready(recent, embedder) if given else []
+        shown: list[np.ndarray | None] = [None] * len(recent)
+        if there:
+            likeness = self._vectors @ embedder.embed([recent[i] for i in there]).T
+            for i, column in zip(there, likeness.T, strict=True):
+                shown[i] = column
+        # For each Short given, the candidates that are like it, by their title or their subject.
+        self._like: list[np.ndarray] = []
+        for column, short in zip(shown, request.recent, strict=True):
+            self._give(column, short.subject)
 
     def _number(self, subject: str) -> int:
         return self._numbers.setdefault(subject, len(self._numbers))
@@ -73,7 +76,7 @@ class Meaning:
             return result
         likeness = _near(self._vectors @ embedder.embed(known).T)
         column = {name: i for i, name in enumerate(known)}
-        for row, index in enumerate(self._given):
+        for index, row in self._place.items():
             if (i := column.get(self._subjects[index])) is not None:
                 result[index] = LEAST_TYPICAL + (1 - LEAST_TYPICAL) * likeness[row, i]
         return result
@@ -85,7 +88,7 @@ class Meaning:
         weights = weights_of(taste)[told]
         vectors = embedder.embed([taste.titles[i] for i in told])
         likeness = self._vectors @ vectors.T
-        start = np.where(weights > 0, HEARD, HEARD_SKIPPED)
+        start = np.where(weights > 0, HEARD, HEARD_SKIPPED).astype(np.float32)
         close = np.clip((likeness - start) / (HEARD_WELL - start), 0, 1)
         pull = close * weights
         self.liking[self._given] = np.tanh(pull.sum(axis=1))
@@ -97,13 +100,13 @@ class Meaning:
             self._seen(likeness[:, :shown].max(axis=1))
 
     def _seen(self, likeness: np.ndarray | None) -> None:
-        if likeness is not None and self._given:
+        if likeness is not None and self._place:
             self._new[self._given] = np.minimum(self._new[self._given], 1 - _near(likeness))
 
     def newness(self) -> np.ndarray:
         """What is worth trying: never shown, and like many others never shown. Someone finds what
         they like sooner through the subjects there is much of than through oddities."""
-        if not self._given:
+        if not self._place:
             return self._new * self._untried * self._tried
         many = self._around @ self._new[self._given]
         result = self._new.copy()
@@ -122,22 +125,20 @@ class Meaning:
     def show(self, index: int) -> None:
         """This candidate is given: what is like it is less new."""
         self._try(self._subjects[index])
-        self._given_subjects.append(self._subjects[index])
         row = self._place.get(index)
         likeness = self._vectors @ self._vectors[row] if row is not None else None
-        self._shown.append(likeness)
+        self._give(likeness, self._subjects[index])
+
+    def _give(self, likeness: np.ndarray | None, subject: str) -> None:
         self._seen(likeness)
+        like = (self._numbered == self._number(subject)) & (self._numbered > 0)
+        if likeness is not None:
+            like[self._given] |= likeness > ALIKE
+        self._like.append(like)
 
     def alike(self, last: int) -> np.ndarray:
-        """How many of the last Shorts given each candidate is like, by its title or its subject."""
-        counts = np.zeros(self._count)
-        shown = zip(self._shown[-last:], self._given_subjects[-last:], strict=True)
-        for likeness, subject in shown:
-            same = (self._numbered == self._number(subject)) & (self._numbered > 0)
-            if likeness is not None:
-                same[self._given] |= likeness > ALIKE
-            counts += same
-        return counts
+        """How many of the last Shorts given each candidate is like."""
+        return sum(self._like[-last:], np.zeros(self._count))
 
 
 def _near(likeness: np.ndarray) -> np.ndarray:
