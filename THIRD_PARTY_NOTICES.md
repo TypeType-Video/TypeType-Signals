@@ -28,9 +28,3 @@ the ONNX build of
 [`sentence-transformers/paraphrase-multilingual-mpnet-base-v2`](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2),
 which is published under the Apache License 2.0. The model is not part of this repository or of its image: the service
 downloads it on first use. Another model can be set with `RECOMMENDER_EMBEDDING_MODEL`.
-
-## Data behind the Shorts attention
-
-The numbers of `recommender/shorts_attention.json` were learned from *KuaiRec Dataset with Raw Features* by Chongming Gao
-([10.5281/zenodo.18164998](https://doi.org/10.5281/zenodo.18164998)), published under
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data itself is not part of this repository or of its image.

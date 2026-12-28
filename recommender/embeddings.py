@@ -203,6 +203,7 @@ class ModelEmbedder:
 
     def _start(self, model: str) -> None:
         """The state shared by every source of vectors; `model` keys their vectors in the store."""
+        self.name = model
         self._cache: OrderedDict[str, np.ndarray] = OrderedDict()
         database = default_database() if CACHE_SIZE else None
         self._store: VectorStore | None = PostgresVectorStore(database, model) if database else None

@@ -64,13 +64,13 @@ LANGUAGES_KNOWN = 4
 
 @dataclass
 class Viewing:
-    """One of the last Shorts: how it was received, how many came since, and how long ago."""
+    """One of the last Shorts, and how it was received."""
 
     title: str
     channel_url: str
+    subject: str
     gain: float
-    since: int
-    days: float
+    at: int
 
 
 @dataclass
@@ -199,7 +199,7 @@ def taste_of(request: ShortsRequest) -> Taste:
         taste.add(watch, gain * fade * (SKIPPED_COUNTS if gain < 0 else 1))
         if watch.title:
             taste.viewings.append(
-                Viewing(title_text(watch.title), watch.channel_url, gain, since, days)
+                Viewing(title_text(watch.title), watch.channel_url, watch.subject, gain, watch.at)
             )
     if request.finished:
         weight = min(FINISHED_GAIN, FINISHED_TOTAL / len(request.finished))

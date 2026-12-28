@@ -2,10 +2,15 @@
 
 from collections import Counter
 
+import msgspec
+import numpy as np
 import pytest
 
 from recommender.contract_shorts import FinishedVideo
-from recommender.shorts import CHANNEL_GAP, next_shorts
+from recommender.shorts import CHANNEL_GAP, VIEWS_WEIGHT, next_shorts, scored
+from recommender.shorts_meaning import Meaning
+from recommender.shorts_memory import Memory
+from recommender.shorts_taste import taste_of
 
 from .shorts_factories import SUBJECTS, NoVectors, Subjects, asked, played, shelf, short
 
@@ -65,6 +70,24 @@ def test_a_channel_is_never_given_twice_in_a_row_even_alone(embedder):
 def test_a_liked_subject_never_fills_the_whole_page(embedder):
     request = asked(candidates=shelf(40), watches=played("wood", 60, 1.0), limit=30)
     assert subjects(next_shorts(request, embedder), request)["wood"] <= 24
+
+
+def test_views_only_settle_between_shorts_liked_about_as_much(embedder):
+    known = asked(watches=played("wood", 5, 1.0) + played("chess", 5, 0.05))
+    unseen = given_to(known, lambda s: 0, embedder)
+    famous = given_to(known, lambda s: 0 if s.subject == "wood" else 10**12, embedder)
+    assert (famous - unseen).max() == pytest.approx(VIEWS_WEIGHT)
+    wood = np.array([s.subject == "wood" for s in known.candidates])
+    assert famous[wood].min() > famous[~wood].max()
+
+
+def given_to(request, views, embedder):
+    shown = [msgspec.structs.replace(s, views=views(s)) for s in request.candidates]
+    request = msgspec.structs.replace(request, candidates=shown)
+    taste = taste_of(request)
+    memory = Memory("", embedder)
+    pool = scored(request, taste, Meaning(request, taste, embedder), embedder, memory)
+    return np.array([s.score for s in pool])
 
 
 def test_someone_new_is_shown_many_subjects(embedder):

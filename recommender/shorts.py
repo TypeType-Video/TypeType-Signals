@@ -14,8 +14,9 @@ import numpy as np
 
 from .contract_shorts import PickedShort, Short, ShortReason, ShortsAnswer, ShortsRequest
 from .embeddings import Embedder, foreground
-from .shorts_attention import attention
+from .shorts_enough import had_enough
 from .shorts_meaning import Meaning
+from .shorts_memory import Memory
 from .shorts_taste import Taste, liked, nameless, taste_of, title_words
 from .shorts_wanted import wanted_channels, wanted_subjects
 from .shorts_words import senses
@@ -27,6 +28,7 @@ SUBJECT_WEIGHT = 0.55
 GAIN_WEIGHT = 0.3
 FRESH_WEIGHT = 0.12
 VIEWS_WEIGHT = 0.12
+MEMORY_WEIGHT = 3.0
 FOLLOWED_BONUS = 0.12
 LUCK = 0.05
 # Titles of hashtags alone: 1 in 77 of what YouTube gives, 1 in 11 of our shelves (2026-12-27). A
@@ -64,24 +66,33 @@ def next_shorts(request: ShortsRequest, embedder: Embedder) -> ShortsAnswer:
     with foreground():
         taste = taste_of(request)
         meaning = Meaning(request, taste, embedder)
-    pool = scored(request, taste, meaning, embedder)
+        memory = Memory(request.memory, embedder)
+        kept = memory.learn(taste.viewings)
+    pool = scored(request, taste, meaning, embedder, memory)
     picked = Arrangement(request, taste, meaning, pool).picked()
     return ShortsAnswer(
         videos=[PickedShort(url=s.short.url, reason=s.reason) for s in picked],
         subjects=wanted_subjects(taste, request.candidates, embedder),
         channels=wanted_channels(taste),
+        memory=kept,
     )
 
 
 def scored(
-    request: ShortsRequest, taste: Taste, meaning: Meaning, embedder: Embedder
+    request: ShortsRequest,
+    taste: Taste,
+    meaning: Meaning,
+    embedder: Embedder,
+    memory: Memory,
 ) -> list[Scored]:
     """Each candidate with what the person would think of it, in the order they came."""
     luck = random.Random(request.seed)
     parts = [title_words(short.title) for short in request.candidates]
     rarity = _rarity(parts)
     sense = senses(set(rarity), taste, embedder)
-    heard = attention(request.candidates, taste, embedder)
+    lasting = MEMORY_WEIGHT * memory.foretells(request.candidates)
+    enough = had_enough(request.candidates, taste.viewings, embedder)
+    lasting -= enough * (lasting - min(lasting.min(initial=0), 0))
     pool = []
     for i, short in enumerate(request.candidates):
         by = {
@@ -93,7 +104,7 @@ def scored(
         affinity = sum(by.values())
         score = (
             affinity
-            + float(heard[i])
+            + float(lasting[i])
             + GAIN_WEIGHT * short.gain
             + FRESH_WEIGHT * _fresh(short, request.now)
             + VIEWS_WEIGHT * _renown(short.views)

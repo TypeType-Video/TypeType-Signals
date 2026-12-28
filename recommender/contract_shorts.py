@@ -1,9 +1,9 @@
 """What Server sends to choose the next Shorts, and what it gets back (`/v1/shorts/next`).
 
-One round trip, and nothing is remembered in between: everything the choice needs is in the
-request, so a restart in the middle of a visit changes nothing. The answer has two halves: the
-Shorts to play now, taken only from the candidates, and what Server should fetch for the
-request after this one. Nobody waits for YouTube while scrolling.
+One round trip, and nothing is remembered here in between: everything the choice needs is in the
+request, `memory` included, so a restart in the middle of a visit changes nothing. The answer has
+two halves: the Shorts to play now, taken only from the candidates, and what Server should fetch
+for the request after this one. Nobody waits for YouTube while scrolling.
 
 These are msgspec records, not models: a request carries hundreds of them and is read while
 someone is scrolling.
@@ -63,6 +63,8 @@ class ShortsRequest(msgspec.Struct, kw_only=True):
     # Subjects the person added in their own words, and titles of the subjects they hid.
     interests: list[str] = []
     hidden: list[str] = []
+    # What an earlier answer said to keep, as it was.
+    memory: str = ""
 
 
 ReasonKind = Literal["taste", "subject", "channel", "followed", "discovery"]
@@ -80,11 +82,14 @@ class PickedShort(msgspec.Struct, kw_only=True):
     reason: ShortReason
 
 
-class ShortsAnswer(msgspec.Struct, kw_only=True):
+class ShortsAnswer(msgspec.Struct, kw_only=True, omit_defaults=True):
     videos: list[PickedShort]
     # What to fetch for the next request, the most useful first.
     subjects: list[str]
     channels: list[str]
+    # What Server keeps for this person and sends with the next requests. Without it, nothing to
+    # change.
+    memory: str = ""
 
 
 _read = msgspec.json.Decoder(ShortsRequest, strict=False)
