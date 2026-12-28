@@ -81,7 +81,7 @@ def next_shorts(
     picked = Arrangement(request, taste, meaning, pool).picked()
     return ShortsAnswer(
         videos=[PickedShort(url=s.short.url, reason=s.reason) for s in picked],
-        subjects=wanted_subjects(taste, request.candidates, embedder),
+        subjects=wanted_subjects(taste, embedder),
         channels=wanted_channels(taste, request.seed),
         memory=kept,
         pictures=_unseen(picked, pool, pictures),

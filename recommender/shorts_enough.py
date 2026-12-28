@@ -48,12 +48,12 @@ def _near(shorts: list[Short], viewings: list[Viewing], embedder: Embedder) -> n
     if rows and columns:
         read = embedder.embed([titles[i] for i in rows])
         likeness = read @ embedder.embed([viewings[i].title for i in columns]).T
-        above = (likeness - _usual(likeness)) / SAME_ABOVE
+        above = (likeness - usual(likeness)) / SAME_ABOVE
         result[np.ix_(rows, columns)] = np.clip(above, 0, 1)
     return result
 
 
-def _usual(likeness: np.ndarray) -> float:
+def usual(likeness: np.ndarray) -> float:
     low, middle, high = np.percentile(likeness, (25, 50, 75))
     return float(middle + SPREADS * (high - low))
 

@@ -42,7 +42,7 @@ def test_hashtags_are_read_as_words_and_empty_ones_left_out():
 def test_what_is_liked_is_asked_for_and_what_is_skipped_is_not():
     request = asked(watches=played("cats", 5, 0.05) + played("wood", 5, 1.0))
     taste = taste_of(request)
-    wanted = wanted_subjects(taste, request.candidates, NoVectors())
+    wanted = wanted_subjects(taste, NoVectors())
     assert wanted[0] == "wood"
     assert "cats" not in wanted
     assert len(wanted) <= MAX_SUBJECTS
@@ -68,7 +68,7 @@ def test_a_word_that_says_little_of_its_titles_is_not_searched_for():
     for watch in watches:
         watch.title = "easy bread at home"
     model = Subjects(("bread",), ("chess",))
-    wanted = wanted_subjects(taste_of(asked(watches=watches)), [], model)
+    wanted = wanted_subjects(taste_of(asked(watches=watches)), model)
     assert "bread" in wanted
     assert not {"easy", "home"} & set(wanted)
 

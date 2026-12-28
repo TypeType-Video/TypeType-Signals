@@ -50,7 +50,7 @@ def test_a_meme_brings_no_tractor():
 
 def test_two_words_are_asked_for_when_one_says_something_else():
     taste = taste_of(asked(watches=watched("Aura farming", 3)))
-    assert wanted_subjects(taste, [], Aura()) == ["aura farming"]
+    assert wanted_subjects(taste, Aura()) == ["aura farming"]
 
 
 @pytest.mark.parametrize(
