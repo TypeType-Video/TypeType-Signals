@@ -37,10 +37,12 @@ def _best(names: dict[str, float]) -> list[str]:
     return sorted(liked, key=lambda name: (-names[name], name))
 
 
-def wanted_channels(taste: Taste, seed: int) -> list[str]:
+def wanted_channels(taste: Taste, before: list[str], seed: int) -> list[str]:
     """Another draw at each request, the most liked coming out more often: always asking for the
-    few best ones wears them out."""
+    few best ones wears them out. Half of them were liked before the last viewings."""
     luck = random.Random(seed)
     liked_ones = {c: w for c, w in taste.channels.items() if w >= WANTED_CHANNEL and "/" in c}
-    drawn = {c: luck.expovariate(w) for c, w in liked_ones.items()}
-    return sorted(drawn, key=drawn.__getitem__)[:MAX_CHANNELS]
+    drawn = {c: luck.expovariate(w) for c, w in liked_ones.items() if c not in before}
+    room = max(MAX_CHANNELS // 2, MAX_CHANNELS - len(drawn))
+    old = luck.sample(before, min(len(before), room))
+    return [*sorted(drawn, key=drawn.__getitem__)[: MAX_CHANNELS - len(old)], *old]

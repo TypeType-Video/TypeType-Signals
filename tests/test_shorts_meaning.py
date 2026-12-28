@@ -46,7 +46,7 @@ def test_what_is_liked_is_asked_for_and_what_is_skipped_is_not():
     assert wanted[0] == "wood"
     assert "cats" not in wanted
     assert len(wanted) <= MAX_SUBJECTS
-    channels = wanted_channels(taste, 1)
+    channels = wanted_channels(taste, [], 1)
     assert channels
     assert all("wood" in c for c in channels)
 
@@ -55,12 +55,33 @@ def test_every_liked_channel_gets_its_turn_the_most_liked_oftener():
     taste = Taste()
     taste.channels.update({f"https://www.youtube.com/channel/{i}": 0.1 for i in range(100)})
     taste.channels |= {"https://www.youtube.com/channel/best": 1.0, "/skipped": -0.5}
-    draws = [wanted_channels(taste, seed) for seed in range(60)]
+    draws = [wanted_channels(taste, [], seed) for seed in range(60)]
     counts = Counter(channel for drawn in draws for channel in drawn)
     assert all(len(set(drawn)) == MAX_CHANNELS for drawn in draws)
     assert len(counts) == 101
     assert counts.most_common(1)[0][0].endswith("best")
     assert "/skipped" not in counts
+
+
+def test_half_of_the_channels_asked_for_were_liked_before_the_last_viewings():
+    before = [f"https://www.youtube.com/channel/before{i}" for i in range(60)]
+    watches = [w for i in range(5) for w in played("wood", 12, 1.0, start=100 * i)]
+    taste = taste_of(asked(watches=watches, channels=before))
+    draws = [wanted_channels(taste, before, seed) for seed in range(60)]
+    assert all(len(set(drawn)) == MAX_CHANNELS for drawn in draws)
+    assert all(len(set(drawn) & set(before)) == MAX_CHANNELS // 2 for drawn in draws)
+    assert set(before) <= {channel for drawn in draws for channel in drawn}
+    assert len(wanted_channels(Taste(), before, 1)) == MAX_CHANNELS
+
+
+def test_a_channel_liked_before_the_last_viewings_comes_back():
+    old = "https://www.youtube.com/channel/old"
+    new = [short("space", number, channel_url=old if number == 7 else "") for number in range(12)]
+    request = asked(candidates=new, watches=played("wood", 6, 1.0), channels=[old], limit=1)
+    answer = next_shorts(request, NoVectors())
+    assert old in answer.channels
+    assert answer.videos[0].url == new[7].url
+    assert answer.videos[0].reason.kind == "channel"
 
 
 def test_a_word_that_says_little_of_its_titles_is_not_searched_for():

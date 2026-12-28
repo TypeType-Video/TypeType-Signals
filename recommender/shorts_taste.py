@@ -40,6 +40,8 @@ FINISHED_GAIN = 0.15
 FINISHED_TOTAL = 1.5
 FINISHED_FADE = 0.85
 INTEREST_GAIN = 0.8
+# What comes back from a channel liked weeks ago is watched to the end more often than the rest.
+BEFORE_GAIN = 0.6
 HIDDEN_GAIN = -2.0
 # The share of a Short people play before any is known, up to 15 s, 30 s, a minute, longer.
 USUAL_SHARE = (0.95, 0.75, 0.55, 0.35)
@@ -213,6 +215,8 @@ def taste_of(request: ShortsRequest) -> Taste:
         weight = min(FINISHED_GAIN, FINISHED_TOTAL / len(request.finished))
         for video in request.finished:
             taste.add(video, weight * FINISHED_FADE ** len(told))
+    for channel in request.channels:
+        taste.channels[channel] += BEFORE_GAIN
     for interest in request.interests:
         taste.add(FinishedVideo(title=interest), INTEREST_GAIN)
         taste.subjects[interest.lower()] += INTEREST_GAIN

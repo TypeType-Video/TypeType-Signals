@@ -66,6 +66,8 @@ class ShortsRequest(msgspec.Struct, kw_only=True):
     # Subjects the person added in their own words, and titles of the subjects they hid.
     interests: list[str] = []
     hidden: list[str] = []
+    # Channels liked before the first of these viewings.
+    channels: list[str] = []
     # What an earlier answer said to keep, as it was.
     memory: str = ""
 
