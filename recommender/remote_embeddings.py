@@ -9,13 +9,13 @@ models never mixes them, and their length is whatever the model gives. A model w
 `calibrations/` gets its prompt and its scale from there.
 """
 
-import json
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
+import msgspec
 import numpy as np
 
 from . import settings
@@ -121,12 +121,12 @@ class RemoteEmbedder(ModelEmbedder):
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
-        data = json.dumps(body).encode()
+        data = msgspec.json.encode(body)
         for attempt in range(RETRIES + 1):
             request = urllib.request.Request(self._url, data=data, headers=headers, method="POST")
             try:
                 with urllib.request.urlopen(request, timeout=self._timeout_s) as response:
-                    return json.loads(response.read())
+                    return msgspec.json.decode(response.read())
             except urllib.error.HTTPError as error:
                 detail = error.read(300).decode(errors="replace").strip()
                 failure = EmbeddingError(
@@ -139,7 +139,7 @@ class RemoteEmbedder(ModelEmbedder):
                 failure = EmbeddingError(
                     f"{self._host} did not answer within {self._timeout_s:g} s: {reason}"
                 )
-            except json.JSONDecodeError as error:
+            except msgspec.DecodeError as error:
                 raise EmbeddingError(f"{self._host} did not answer with JSON") from error
             if attempt < RETRIES:
                 time.sleep(RETRY_PAUSE_S)

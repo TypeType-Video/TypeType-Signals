@@ -138,6 +138,8 @@ class PostgresVectorStore:
                         "SELECT text, vector FROM title_vectors "
                         "WHERE model = %s AND text_hash = ANY(%s)",
                         [self._model, [_hash(t) for t in texts[start : start + 1000]]],
+                        # As text, the thousand numbers of a vector take half a millisecond to read.
+                        binary=True,
                     )
                     found.update((t, _array(v)) for t, v in rows)
         except Exception as error:  # noqa: BLE001 - a database that fails reads as "not stored"
@@ -278,11 +280,8 @@ class ModelEmbedder:
         cleaned = [_clean(text) for text in texts]
         with self._lock:
             in_memory = {t for t in cleaned if t in self._cache}
-        stored = (
-            self._store.get([t for t in dict.fromkeys(cleaned) if t not in in_memory])
-            if self._store
-            else {}
-        )
+        missing = [t for t in dict.fromkeys(cleaned) if t not in in_memory]
+        stored = self._store.get(missing) if self._store and missing else {}
         if stored and CACHE_SIZE:
             with self._lock:
                 self._cache.update(stored)
