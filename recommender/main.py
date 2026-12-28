@@ -14,8 +14,9 @@ from .contract import Plan, Snapshot, read_history_upload
 from .contract_algorithms import AlgorithmList
 from .contract_profile import Profile, TopicRequest, TopicResponse
 from .contract_rank import CatalogueStatus, CatalogueUpload, RankRequest, RankResponse
-from .contract_shorts import read_shorts_request
+from .contract_shorts import read_pictures_upload, read_shorts_request
 from .embeddings import default_embedder
+from .pictures import default_pictures
 from .remote_embeddings import EmbeddingError
 from .settings import secret, text
 from .shorts import next_shorts
@@ -148,4 +149,17 @@ def _next_shorts(raw: bytes) -> bytes:
         request = read_shorts_request(raw)
     except msgspec.MsgspecError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
-    return msgspec.json.encode(known(lambda: next_shorts(request, default_embedder())))
+    return msgspec.json.encode(
+        known(lambda: next_shorts(request, default_embedder(), default_pictures()))
+    )
+
+
+@app.post("/v1/shorts/pictures", dependencies=[Depends(internal)], status_code=204)
+async def pictures(request: Request) -> None:
+    """Frames of Shorts an answer asked for: they are read once the pages are served."""
+    try:
+        upload = read_pictures_upload(await request.body())
+    except msgspec.MsgspecError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    if seen := default_pictures():
+        seen.receive({short.key: short.frames for short in upload.shorts})

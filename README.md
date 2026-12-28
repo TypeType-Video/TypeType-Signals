@@ -59,7 +59,8 @@ chooses for themselves.
 It needs:
 
 - about 2 GB of memory (4 GB, with other settings, for a faster service under a crowd);
-- about 1 GB of disk for its language model, downloaded once on first start;
+- about 1 GB of disk for its language model, downloaded once on first start, and 70 MB for the
+  one that looks at the pictures of Shorts (`RECOMMENDER_PICTURES=0` does without it);
 - PostgreSQL with the `pgvector` extension, and the cache the stack already has.
 
 It is added to the TypeType stack with one file. The steps, and how to remove it, are in the
@@ -67,11 +68,12 @@ It is added to the TypeType stack with one file. The steps, and how to remove it
 Every setting comes from the environment and is listed in the
 [TypeType documentation](https://typetype-video.github.io/Docs-TypeType/).
 
-What it keeps: public video titles and their vectors in its own database, and temporary
-history snapshots sent by TypeType-Server, so a page does not need to send them again.
-The default history TTL is 30 minutes and is configurable. Your data
-stays in TypeType-Server, which also fetches the videos and applies blocking and family
-filters to whatever comes back. This service only decides the order and the rows.
+What it keeps: public video titles and their vectors in its own database, the vectors of the
+pictures of Shorts, without the pictures, and temporary history snapshots sent by
+TypeType-Server, so a page does not need to send them again. The default history TTL is
+30 minutes and is configurable. Your data stays in TypeType-Server, which also fetches the
+videos and applies blocking and family filters to whatever comes back. This service only
+decides the order and the rows.
 
 ## If you are a developer
 

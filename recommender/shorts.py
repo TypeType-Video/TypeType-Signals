@@ -14,6 +14,7 @@ import numpy as np
 
 from .contract_shorts import PickedShort, Short, ShortReason, ShortsAnswer, ShortsRequest
 from .embeddings import Embedder, foreground
+from .pictures import Pictures
 from .shorts_enough import had_enough
 from .shorts_meaning import Meaning
 from .shorts_memory import Memory
@@ -50,6 +51,9 @@ CHANNEL_GAP = 12
 LIKED_GAP = 4
 LIKED_CHANNEL = 0.35
 WINDOW = 10
+# How many of the best Shorts are worth seeing, and how many pictures one answer asks for.
+LOOKED_AT = 40
+PICTURES_MOST = 16
 ALIKE_MOST = 6
 FOLLOWED_MOST = 1
 
@@ -62,11 +66,13 @@ class Scored:
     reason: ShortReason
 
 
-def next_shorts(request: ShortsRequest, embedder: Embedder) -> ShortsAnswer:
+def next_shorts(
+    request: ShortsRequest, embedder: Embedder, pictures: Pictures | None = None
+) -> ShortsAnswer:
     with foreground():
         taste = taste_of(request)
         meaning = Meaning(request, taste, embedder)
-        memory = Memory(request.memory, embedder)
+        memory = Memory(request.memory, embedder, pictures)
         kept = memory.learn(taste.viewings)
     pool = scored(request, taste, meaning, embedder, memory)
     picked = Arrangement(request, taste, meaning, pool).picked()
@@ -75,7 +81,20 @@ def next_shorts(request: ShortsRequest, embedder: Embedder) -> ShortsAnswer:
         subjects=wanted_subjects(taste, request.candidates, embedder),
         channels=wanted_channels(taste),
         memory=kept,
+        pictures=_unseen(picked, pool, pictures),
     )
+
+
+def _unseen(picked: list[Scored], pool: list[Scored], pictures: Pictures | None) -> list[str]:
+    """The Shorts about to be played first, for what they will teach, then those that come next."""
+    if pictures is None:
+        return []
+    best = sorted(pool, key=lambda scored: -scored.score)[:LOOKED_AT]
+    order = {s.short.key: s.short.url for s in (*picked, *best) if s.short.key}
+    known = pictures.vectors(list(order))
+    return [url for key, url in order.items() if key not in known and not pictures.coming(key)][
+        :PICTURES_MOST
+    ]
 
 
 def scored(

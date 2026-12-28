@@ -71,6 +71,7 @@ class Viewing:
     subject: str
     gain: float
     at: int
+    key: int = 0
 
 
 @dataclass
@@ -199,7 +200,14 @@ def taste_of(request: ShortsRequest) -> Taste:
         taste.add(watch, gain * fade * (SKIPPED_COUNTS if gain < 0 else 1))
         if watch.title:
             taste.viewings.append(
-                Viewing(title_text(watch.title), watch.channel_url, watch.subject, gain, watch.at)
+                Viewing(
+                    title_text(watch.title),
+                    watch.channel_url,
+                    watch.subject,
+                    gain,
+                    watch.at,
+                    watch.key,
+                )
             )
     if request.finished:
         weight = min(FINISHED_GAIN, FINISHED_TOTAL / len(request.finished))

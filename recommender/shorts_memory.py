@@ -1,9 +1,10 @@
-"""What someone likes in Shorts for good: a small model of their own, in three kilobytes.
+"""What someone likes in Shorts for good: a small model of their own, in five kilobytes.
 
 The last 300 viewings are four days of someone who watches a lot. Here, one weight for each number
-of a title vector and for each group of channels foretell how a Short will be received, and every
-viewing moves them a little toward what happened. Server keeps the result and sends it back; no
-title can be read from it. Going through thousands of viewings again at each request did no better.
+of the vectors of a title and of its pictures, and for each group of channels, foretell how a Short
+will be received, and every viewing moves them a little toward what happened. Server keeps the
+result and sends it back; no title can be read from it. Going through thousands of viewings again
+at each request did no better.
 """
 
 import struct
@@ -14,6 +15,7 @@ import numpy as np
 
 from .contract_shorts import Short
 from .embeddings import Embedder
+from .pictures import Pictures
 from .shorts_meaning import ready
 from .shorts_taste import Viewing, title_text
 
@@ -30,16 +32,18 @@ _HEAD = struct.Struct("<Iq")
 
 
 class Memory:
-    def __init__(self, kept: str, embedder: Embedder):
+    def __init__(self, kept: str, embedder: Embedder, pictures: Pictures | None = None):
         self._embedder = embedder
-        self._made_by = crc32(f"1/{getattr(embedder, 'name', '')}".encode())
+        self._pictures = pictures
+        seen_by = pictures.name if pictures else ""
+        self._made_by = crc32(f"1/{getattr(embedder, 'name', '')}/{seen_by}".encode())
         # The last viewing learned.
         self._until = 0
         self._weights = np.zeros(0, dtype=np.float32)
         self._read(kept)
 
     def _read(self, kept: str) -> None:
-        """What another title model taught is left aside: its numbers mean something else."""
+        """What other models taught is left aside: their numbers mean something else."""
         try:
             raw = b64decode(kept, validate=True)
             made_by, until = _HEAD.unpack_from(raw)
@@ -56,7 +60,7 @@ class Memory:
         titles = [viewing.title for viewing in new]
         there = ready(titles, self._embedder)
         if there:
-            said = self._said([titles[i] for i in there], [new[i].channel_url for i in there])
+            said = self._said([titles[i] for i in there], [new[i] for i in there])
             for row, i in zip(said, there, strict=True):
                 self._weights += STEP * (new[i].gain - row @ self._weights) * row
         if not there or len(new) < WORTH_WRITING or len(there) < len(new) < WAITED_ENOUGH:
@@ -71,19 +75,23 @@ class Memory:
         titles = [title_text(short.title) for short in shorts]
         there = ready(titles, self._embedder)
         if there:
-            said = self._said([titles[i] for i in there], [shorts[i].channel_url for i in there])
+            said = self._said([titles[i] for i in there], [shorts[i] for i in there])
             result[there] = said @ self._weights
             result[there] -= np.median(result[there])
         return result
 
-    def _said(self, titles: list[str], channels: list[str]) -> np.ndarray:
+    def _said(self, titles: list[str], shorts: list[Short] | list[Viewing]) -> np.ndarray:
         vectors = self._embedder.embed(titles)
+        seen = self._pictures.vectors([short.key for short in shorts]) if self._pictures else {}
         size = vectors.shape[1]
-        rows = np.zeros((len(titles), size + CHANNEL_GROUPS + 1), dtype=np.float32)
+        channels = size + (self._pictures.size if self._pictures else 0)
+        rows = np.zeros((len(titles), channels + CHANNEL_GROUPS + 1), dtype=np.float32)
         rows[:, :size] = vectors
-        for row, channel in zip(rows, channels, strict=True):
-            if channel:
-                row[size + crc32(channel.encode()) % CHANNEL_GROUPS] = CHANNEL
+        for row, short in zip(rows, shorts, strict=True):
+            if short.key in seen:
+                row[size:channels] = seen[short.key]
+            if short.channel_url:
+                row[channels + crc32(short.channel_url.encode()) % CHANNEL_GROUPS] = CHANNEL
         rows[:, -1] = BIAS
         if len(self._weights) != rows.shape[1]:
             self._weights = np.zeros(rows.shape[1], dtype=np.float32)

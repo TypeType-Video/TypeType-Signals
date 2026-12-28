@@ -25,6 +25,8 @@ class ShortWatch(msgspec.Struct, kw_only=True, gc=False):
     watched_s: float = 0
     refused: bool = False
     at: int = 0
+    # The number Server gives a Short, the same wherever it comes. 0 when it gives none.
+    key: int = 0
 
 
 class FinishedVideo(msgspec.Struct, kw_only=True, gc=False):
@@ -38,6 +40,7 @@ class Short(msgspec.Struct, kw_only=True, gc=False):
     """A Short that may come next, or one already given."""
 
     url: str
+    key: int = 0
     title: str = ""
     channel_url: str = ""
     subject: str = ""
@@ -90,11 +93,30 @@ class ShortsAnswer(msgspec.Struct, kw_only=True, omit_defaults=True):
     # What Server keeps for this person and sends with the next requests. Without it, nothing to
     # change.
     memory: str = ""
+    # Shorts whose pictures would help the next choices, the most useful first.
+    pictures: list[str] = []
+
+
+class ShortPictures(msgspec.Struct, kw_only=True):
+    """Three frames of a Short in the order they come, as JPEG."""
+
+    key: int
+    frames: list[bytes]
+
+
+class PicturesUpload(msgspec.Struct, kw_only=True):
+    shorts: list[ShortPictures]
 
 
 _read = msgspec.json.Decoder(ShortsRequest, strict=False)
+_read_pictures = msgspec.json.Decoder(PicturesUpload)
 
 
 def read_shorts_request(raw: bytes) -> ShortsRequest:
     """The request a body of JSON holds; raises msgspec.MsgspecError when it does not."""
     return _read.decode(raw)
+
+
+def read_pictures_upload(raw: bytes) -> PicturesUpload:
+    """The frames of `/v1/shorts/pictures`; raises msgspec.MsgspecError like the request."""
+    return _read_pictures.decode(raw)
