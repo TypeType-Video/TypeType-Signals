@@ -1,8 +1,15 @@
 """What the meaning of titles adds, and what happens while the model is late or away."""
 
+from collections import Counter
+
 from recommender.shorts import next_shorts
-from recommender.shorts_taste import taste_of, title_text
-from recommender.shorts_wanted import MAX_SUBJECTS, wanted_channels, wanted_subjects
+from recommender.shorts_taste import Taste, taste_of, title_text
+from recommender.shorts_wanted import (
+    MAX_CHANNELS,
+    MAX_SUBJECTS,
+    wanted_channels,
+    wanted_subjects,
+)
 
 from .shorts_factories import NoVectors, Subjects, asked, played, shelf, short
 
@@ -39,9 +46,21 @@ def test_what_is_liked_is_asked_for_and_what_is_skipped_is_not():
     assert wanted[0] == "wood"
     assert "cats" not in wanted
     assert len(wanted) <= MAX_SUBJECTS
-    channels = wanted_channels(taste)
+    channels = wanted_channels(taste, 1)
     assert channels
     assert all("wood" in c for c in channels)
+
+
+def test_every_liked_channel_gets_its_turn_the_most_liked_oftener():
+    taste = Taste()
+    taste.channels.update({f"https://www.youtube.com/channel/{i}": 0.1 for i in range(100)})
+    taste.channels |= {"https://www.youtube.com/channel/best": 1.0, "/skipped": -0.5}
+    draws = [wanted_channels(taste, seed) for seed in range(60)]
+    counts = Counter(channel for drawn in draws for channel in drawn)
+    assert all(len(set(drawn)) == MAX_CHANNELS for drawn in draws)
+    assert len(counts) == 101
+    assert counts.most_common(1)[0][0].endswith("best")
+    assert "/skipped" not in counts
 
 
 def test_a_word_that_says_little_of_its_titles_is_not_searched_for():

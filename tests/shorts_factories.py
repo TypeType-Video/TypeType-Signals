@@ -26,10 +26,11 @@ def shelf(each: int = 12, subjects: tuple[str, ...] = SUBJECTS) -> list[Short]:
 
 def played(subject: str, count: int, share: float, start: int = 100, **fields) -> list[ShortWatch]:
     """Viewings of 20-second Shorts of a subject, the oldest first."""
+    channel = fields.pop("channel_url", "")
     return [
         ShortWatch(
             title=f"{subject} n{start + i}",
-            channel_url=f"https://www.youtube.com/channel/{subject}{start + i}",
+            channel_url=channel or f"https://www.youtube.com/channel/{subject}{start + i}",
             subject=subject,
             duration_s=20,
             watched_s=20 * share,

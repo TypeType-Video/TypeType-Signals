@@ -9,6 +9,7 @@ Two words often say what one does not: "farming" is far from a Short called "Aur
 and brings back tractors, when the two together are what it is about.
 """
 
+import random
 from collections import Counter, defaultdict
 
 from .contract_shorts import Short
@@ -19,7 +20,9 @@ from .shorts_taste import Taste, liked, neighbours, title_words
 WANTED = 0.35
 TELLING = 0.5
 MAX_SUBJECTS = 8
-MAX_CHANNELS = 4
+MAX_CHANNELS = 24
+# One Short liked lately is enough for a channel to come back.
+WANTED_CHANNEL = 0.08
 CONSIDERED = 24
 TITLES = 6
 # Creators' own hashtags are what Shorts are found by; subjects have already brought some.
@@ -81,6 +84,10 @@ def _telling(name: str, taste: Taste, embedder: Embedder) -> str:
     return names[best] if close[best] >= TELLING else ""
 
 
-def wanted_channels(taste: Taste) -> list[str]:
-    known = [c for c, weight in taste.channels.items() if weight >= WANTED and "/" in c]
-    return sorted(known, key=lambda c: (-taste.channels[c], c))[:MAX_CHANNELS]
+def wanted_channels(taste: Taste, seed: int) -> list[str]:
+    """Another draw at each request, the most liked coming out more often: always asking for the
+    few best ones wears them out."""
+    luck = random.Random(seed)
+    liked_ones = {c: w for c, w in taste.channels.items() if w >= WANTED_CHANNEL and "/" in c}
+    drawn = {c: luck.expovariate(w) for c, w in liked_ones.items()}
+    return sorted(drawn, key=drawn.__getitem__)[:MAX_CHANNELS]

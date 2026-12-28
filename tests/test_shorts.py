@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from recommender.contract_shorts import FinishedVideo
-from recommender.shorts import CHANNEL_GAP, VIEWS_WEIGHT, next_shorts, scored
+from recommender.shorts import CHANNEL_GAP, LIKED_MOST, VIEWS_WEIGHT, next_shorts, scored
 from recommender.shorts_meaning import Meaning
 from recommender.shorts_memory import Memory
 from recommender.shorts_taste import taste_of
@@ -132,3 +132,22 @@ def test_every_short_says_why_it_is_there(embedder):
 def test_nothing_offered_gives_nothing(embedder):
     answer = next_shorts(asked(candidates=[], watches=played("wood", 5, 1.0)), embedder)
     assert answer.videos == []
+
+
+def test_half_of_the_shorts_come_from_channels_never_liked_when_there_are_some(embedder):
+    channels = [f"https://www.youtube.com/channel/loved{i}" for i in range(8)]
+    loved = [short("wood", 200 + i, channel_url=channels[i % 8]) for i in range(80)]
+    watches = [w for channel in channels for w in played("wood", 3, 1.0, channel_url=channel)]
+    request = asked(candidates=loved + shelf(), watches=watches, limit=20)
+    of = {s.url: s.channel_url for s in request.candidates}
+    given = [of[v.url] in channels for v in next_shorts(request, embedder).videos]
+    assert all(sum(given[i : i + 10]) <= LIKED_MOST for i in range(11))
+    only = msgspec.structs.replace(request, candidates=loved)
+    assert len(next_shorts(only, embedder).videos) == 20
+
+
+def test_a_short_whose_views_are_not_told_is_not_taken_for_one_nobody_watched(embedder):
+    request = asked(watches=played("wood", 5, 1.0))
+    untold, none, million = (given_to(request, lambda s, n=n: n, embedder) for n in (-1, 0, 10**6))
+    assert (untold - none).min() > VIEWS_WEIGHT / 2
+    assert (million - untold).min() > 0

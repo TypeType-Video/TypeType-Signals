@@ -29,6 +29,7 @@ SUBJECT_WEIGHT = 0.55
 GAIN_WEIGHT = 0.3
 FRESH_WEIGHT = 0.12
 VIEWS_WEIGHT = 0.12
+USUAL_RENOWN = 0.8
 MEMORY_WEIGHT = 3.0
 FOLLOWED_BONUS = 0.12
 LUCK = 0.05
@@ -56,6 +57,8 @@ LOOKED_AT = 40
 PICTURES_MOST = 16
 ALIKE_MOST = 6
 FOLLOWED_MOST = 1
+# In a window, so that the channels already liked leave room for others.
+LIKED_MOST = 5
 
 
 @dataclass
@@ -79,7 +82,7 @@ def next_shorts(
     return ShortsAnswer(
         videos=[PickedShort(url=s.short.url, reason=s.reason) for s in picked],
         subjects=wanted_subjects(taste, request.candidates, embedder),
-        channels=wanted_channels(taste),
+        channels=wanted_channels(taste, request.seed),
         memory=kept,
         pictures=_unseen(picked, pool, pictures),
     )
@@ -177,7 +180,9 @@ def _fresh(short: Short, now: int) -> float:
 
 
 def _renown(views: int) -> float:
-    """0 without views, 1 around ten millions."""
+    """0 without views, 1 around ten millions; the feed YouTube shows anyone does not tell them."""
+    if views < 0:
+        return USUAL_RENOWN
     return min(1, math.log10(views) / 7) if views > 0 else 0
 
 
@@ -193,6 +198,10 @@ class Arrangement:
         self._scores = np.array([s.score for s in pool])
         self._affinities = np.array([s.affinity for s in pool])
         self._liked = {c for c, weight in taste.channels.items() if weight >= LIKED_CHANNEL}
+        self._familiar = {c for c, weight in taste.channels.items() if weight > 0}
+        self._discovered = np.array(
+            [s.short.channel_url not in self._familiar for s in pool], dtype=bool
+        )
         self._every = EXPLORE_EVERY if taste.learned >= LEARNED_ENOUGH else EXPLORE_EVERY_NEW
         self._unsure = 1 - min(taste.received / WELL_RECEIVED, 1)
         self._free = np.ones(len(pool), dtype=bool)
@@ -217,7 +226,9 @@ class Arrangement:
         scores = self._scores + new
         unknown = (self._affinities > UNKNOWN[0]) & (self._affinities < UNKNOWN[1])
         alike = self._meaning.alike(WINDOW - 1) < ALIKE_MOST
-        for allowed in (alike & unknown, alike) if explore else (alike, None):
+        if sum(s.channel_url in self._familiar for s in self._recent[1 - WINDOW :]) >= LIKED_MOST:
+            alike = alike & self._discovered
+        for allowed in (alike & unknown, alike, None) if explore else (alike, None):
             gap = 2 if allowed is None else CHANNEL_GAP
             free = self._free if allowed is None else self._free & allowed
             index = self._first(np.where(free, scores, -np.inf), gap)
