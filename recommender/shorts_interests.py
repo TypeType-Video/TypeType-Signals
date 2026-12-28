@@ -70,9 +70,10 @@ def _names(title: str) -> frozenset[str]:
 def _name(titles: list[str], shared: np.ndarray, carried: Counter, embedder: Embedder) -> str:
     """Empty while the names have no vector yet: they are given one for a later request."""
     here = Counter(name for title in titles for name in _names(title))
-    words = _told([name for name in here if " " not in name], shared, here, carried, embedder)
+    names = [name for name in here if here[name] > 1] or list(here)
+    words = _told([name for name in names if " " not in name], shared, here, carried, embedder)
     best = set(sorted(words, key=lambda name: (-words[name], name))[:TELLING])
-    pairs = [name for name in here if " " in name and best & set(name.split())]
+    pairs = [name for name in names if " " in name and best & set(name.split())]
     told = words | _told(pairs, shared, here, carried, embedder)
     return min(told, key=lambda name: (-told[name], name), default="")
 
