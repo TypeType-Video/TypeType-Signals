@@ -22,12 +22,13 @@ from .shorts_language import language_of
 DAY_MS = 86_400_000
 GLANCE_S = 2.0
 REFUSED = -2.0
+# A skip is rarer than a whole viewing, and says more.
+SKIPPED_COUNTS = 2.0
 # A Short later, a viewing counts 10 % less in the visit.
 VISIT_FADE = 0.9
 VISIT_WEIGHT = 0.9
-# What someone watches looks like the day before (0.22 of likeness), hardly like two weeks before
-# (0.03): measured on 4,775 Shorts of one account (2026-12-26).
-HALF_LIFE_DAYS = 7
+# A month foretold viewings a little better than a week, and three months no better (2026-12-28).
+HALF_LIFE_DAYS = 30
 LASTING_WEIGHT = 0.15
 # Skipping a Short of a subject takes a fifth from all that was liked of it before, and refusing it
 # four fifths; liking one again does the same the other way. Without this, two hundred Shorts liked
@@ -195,7 +196,7 @@ def taste_of(request: ShortsRequest) -> Taste:
         if watch.subject:
             fade *= changed[watch.subject, gain > 0]
             changed[watch.subject, gain < 0] *= max(0, 1 - CHANGE_OF_MIND * abs(gain))
-        taste.add(watch, gain * fade)
+        taste.add(watch, gain * fade * (SKIPPED_COUNTS if gain < 0 else 1))
         if watch.title:
             taste.viewings.append(
                 Viewing(title_text(watch.title), watch.channel_url, gain, since, days)

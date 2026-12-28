@@ -11,8 +11,11 @@ from .shorts_taste import Taste, title_text, weights_of
 # pairs in ten from different subjects are under 0.42, half of those of one subject over 0.46.
 CLOSE = 0.42
 SAME = 0.67
-# Skipping a Short says no to what is really alike, not to everything around it.
-CLOSE_SKIPPED = 0.5
+# A viewing speaks for titles a little further than CLOSE: 1 to 1.7 points of AUC better on what
+# gets watched or skipped (2026-12-28). Starting lower brought nothing more.
+HEARD = 0.35
+HEARD_SKIPPED = 0.4
+HEARD_WELL = 0.6
 ALIKE = 0.55
 # The Shorts before these may be tried again.
 REMEMBERED = 100
@@ -82,8 +85,8 @@ class Meaning:
         weights = weights_of(taste)[told]
         vectors = embedder.embed([taste.titles[i] for i in told])
         likeness = self._vectors @ vectors.T
-        start = np.where(weights > 0, CLOSE, CLOSE_SKIPPED)
-        close = np.clip((likeness - start) / (SAME - start), 0, 1)
+        start = np.where(weights > 0, HEARD, HEARD_SKIPPED)
+        close = np.clip((likeness - start) / (HEARD_WELL - start), 0, 1)
         pull = close * weights
         self.liking[self._given] = np.tanh(pull.sum(axis=1))
         strongest = pull.argmax(axis=1)

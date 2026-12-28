@@ -4,10 +4,10 @@ Each candidate questions every viewing. Those that resemble it answer, louder wh
 or from its channel, and what they say depends on how they were received. A viewing may also have
 nothing to say, which is learned too. How loud is not set by hand: 349 numbers learned from the
 viewings of 7,176 people (KuaiRec, see THIRD_PARTY_NOTICES.md). They know nothing of subjects,
-so they work with any title model and any language. Tried on people and videos never seen in
-training, added to the sums of shorts.py: 2.7 points of AUC more for 147 other people, 1.4 on
-three months of a YouTube account (2026-12-28). A larger model that learned subjects did better at
-home and worse on YouTube.
+so they work with any title model and any language. On people never
+seen in training it adds 2 points of AUC to the sums of shorts.py after five Shorts, and 0.4 after
+150 (2026-12-28). A larger model that learned subjects did better on the people it came from and
+worse on YouTube.
 """
 
 import json
@@ -21,8 +21,8 @@ from .shorts_meaning import ready
 from .shorts_taste import Taste, Viewing, title_text
 
 LAST = 150
-# As much as in the trial: one for the sums to 0.6 of theirs.
-WEIGHT = 1.7
+# Twice as much is no better, and none at all is worse.
+WEIGHT = 0.8
 SKIPPED = -0.4
 LEAST_GAIN = -0.5
 
