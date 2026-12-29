@@ -17,14 +17,21 @@ each under its own license:
 | [`pgvector`](https://github.com/pgvector/pgvector-python) | MIT |
 | [`redis`](https://github.com/redis/redis-py) | MIT |
 | [`msgspec`](https://github.com/msgspec/msgspec) | BSD-3-Clause |
+| [`pillow`](https://github.com/python-pillow/Pillow) | MIT-CMU |
 
 `psycopg` is used as a library, unmodified.
 
-## The model
+## The models
 
 Titles are read with
 [`xenova/paraphrase-multilingual-mpnet-base-v2`](https://huggingface.co/Xenova/paraphrase-multilingual-mpnet-base-v2),
 the ONNX build of
 [`sentence-transformers/paraphrase-multilingual-mpnet-base-v2`](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2),
-which is published under the Apache License 2.0. The model is not part of this repository or of its image: the service
-downloads it on first use. Another model can be set with `RECOMMENDER_EMBEDDING_MODEL`.
+which is published under the Apache License 2.0. Another model can be set with `RECOMMENDER_EMBEDDING_MODEL`.
+
+The pictures of Shorts are read with
+[`onnx-community/siglip2-base-patch32-256-ONNX`](https://huggingface.co/onnx-community/siglip2-base-patch32-256-ONNX),
+the ONNX build of [`google/siglip2-base-patch32-256`](https://huggingface.co/google/siglip2-base-patch32-256), which is
+published under the Apache License 2.0.
+
+Neither model is part of this repository or of its image: the service downloads them on first use.

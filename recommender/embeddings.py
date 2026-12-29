@@ -38,7 +38,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Iterator
 from contextlib import contextmanager
-from functools import cache
+from functools import cache, lru_cache
 from typing import Protocol
 
 import numpy as np
@@ -94,12 +94,18 @@ def foreground() -> Iterator[None]:
                 _no_request.set()
 
 
+def wait_for_pages() -> None:
+    _no_request.wait()
+
+
 class VectorStore(Protocol):
     """Where title vectors are kept beyond the process's own memory."""
 
     def get(self, texts: list[str]) -> dict[str, np.ndarray]: ...
 
     def put(self, vectors: dict[str, np.ndarray]) -> None: ...
+
+    def forget(self, days: int) -> None: ...
 
 
 def _hash(text: str) -> bytes:
@@ -132,6 +138,8 @@ class PostgresVectorStore:
                         "SELECT text, vector FROM title_vectors "
                         "WHERE model = %s AND text_hash = ANY(%s)",
                         [self._model, [_hash(t) for t in texts[start : start + 1000]]],
+                        # As text, the thousand numbers of a vector take half a millisecond to read.
+                        binary=True,
                     )
                     found.update((t, _array(v)) for t, v in rows)
         except Exception as error:  # noqa: BLE001 - a database that fails reads as "not stored"
@@ -149,6 +157,18 @@ class PostgresVectorStore:
         except Exception as error:  # noqa: BLE001
             self._database.failed(error)
 
+    def forget(self, days: int) -> None:
+        """Lets go of the vectors made longer ago."""
+        try:
+            with self._database.connection() as connection:
+                connection.execute(
+                    "DELETE FROM title_vectors "
+                    "WHERE model = %s AND created_at < now() - make_interval(days => %s)",
+                    [self._model, days],
+                )
+        except Exception as error:  # noqa: BLE001
+            self._database.failed(error)
+
 
 class Embedder(Protocol):
     def embed(self, texts: list[str]) -> np.ndarray:
@@ -161,6 +181,8 @@ def _normalize(vectors: np.ndarray) -> np.ndarray:
     return vectors / np.where(norms == 0, 1, norms)
 
 
+# A page asks for the same titles several times, and the next page for most of them again.
+@lru_cache(maxsize=50_000)
 def _clean(text: str) -> str:
     # Shouting in capitals and hashtags change what the model sees, not what the video is about.
     return re.sub(r"#\w+", " ", text).lower().strip()
@@ -201,6 +223,7 @@ class ModelEmbedder:
 
     def _start(self, model: str) -> None:
         """The state shared by every source of vectors; `model` keys their vectors in the store."""
+        self.name = model
         self._cache: OrderedDict[str, np.ndarray] = OrderedDict()
         database = default_database() if CACHE_SIZE else None
         self._store: VectorStore | None = PostgresVectorStore(database, model) if database else None
@@ -257,11 +280,8 @@ class ModelEmbedder:
         cleaned = [_clean(text) for text in texts]
         with self._lock:
             in_memory = {t for t in cleaned if t in self._cache}
-        stored = (
-            self._store.get([t for t in dict.fromkeys(cleaned) if t not in in_memory])
-            if self._store
-            else {}
-        )
+        missing = [t for t in dict.fromkeys(cleaned) if t not in in_memory]
+        stored = self._store.get(missing) if self._store and missing else {}
         if stored and CACHE_SIZE:
             with self._lock:
                 self._cache.update(stored)
@@ -294,7 +314,7 @@ class ModelEmbedder:
 
     def _drain(self) -> None:
         while True:
-            _no_request.wait()
+            wait_for_pages()
             try:
                 batch = [self._pending.get(timeout=1)]
             except queue.Empty:

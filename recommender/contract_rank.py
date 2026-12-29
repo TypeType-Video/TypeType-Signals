@@ -18,6 +18,8 @@ class Candidate(Model):
     view_count: int | None = None
     uploaded_at: int | None = None
     is_short: bool = False
+    # Server recognised it as music. Only read when the person hides music.
+    music: bool = False
 
 
 class CatalogueVideo(Model):
@@ -68,7 +70,7 @@ ReasonKind = Literal[
 ]
 
 DropReason = Literal[
-    "seen", "muted", "channel_cap", "excluded", "not_interested", "short", "obscure"
+    "seen", "muted", "channel_cap", "excluded", "not_interested", "short", "obscure", "music"
 ]
 
 

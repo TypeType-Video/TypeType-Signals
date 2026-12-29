@@ -20,7 +20,9 @@ import sys
 
 import pytest
 
-MODEL_SHARE_MB = 1_550
+# The vision model and the vectors of 8,000 Shorts, in the same process: 142 and 24 MB (2026-12-28).
+PICTURES_SHARE_MB = 170
+MODEL_SHARE_MB = 1_550 + PICTURES_SHARE_MB
 GENERAL_BUDGET_MB = 2_000
 HEAVY_BUDGET_MB = 4_000
 

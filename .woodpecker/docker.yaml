@@ -70,10 +70,17 @@ steps:
           tags="dev beta latest $${version}"
         fi
 
+        # The local registry holds a second copy: images go out without it.
+        repos="$${ghcr_repo}"
+        if nc -z -w 5 registry 5000; then
+          repos="$${repos} $${local_repo}"
+        else
+          echo "The local registry does not answer, publishing to GHCR only"
+        fi
+
         {
           printf "VERSION='%s'\n" "$${version}"
-          printf "LOCAL_REPO='%s'\n" "$${local_repo}"
-          printf "GHCR_REPO='%s'\n" "$${ghcr_repo}"
+          printf "REPOS='%s'\n" "$${repos}"
           printf "TAGS='%s'\n" "$${tags}"
         } > .woodpecker-publish.env
 
@@ -97,28 +104,27 @@ steps:
         build_time="$$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf '%s' "$${GHCR_TOKEN}" |
           docker login ghcr.io -u "$${GHCR_USER}" --password-stdin
-        printf '%s' "$${LOCAL_REGISTRY_PASSWORD}" |
-          docker login registry:5000 -u ci --password-stdin
+        case "$${REPOS}" in
+          *registry:5000/*)
+            printf '%s' "$${LOCAL_REGISTRY_PASSWORD}" |
+              docker login registry:5000 -u ci --password-stdin
+            ;;
+        esac
 
         docker build --pull --platform linux/amd64 \
           --provenance=false --sbom=false \
           --build-arg "APP_VERSION=$${VERSION}" \
           --build-arg "REVISION=$${CI_COMMIT_SHA}" \
           --build-arg "BUILD_TIME=$${build_time}" \
-          -t "$${LOCAL_REPO}:$${VERSION}" .
+          -t build:amd64 .
 
-        for tag in $${TAGS}; do
-          docker tag "$${LOCAL_REPO}:$${VERSION}" "$${LOCAL_REPO}:$${tag}"
-          docker tag "$${LOCAL_REPO}:$${VERSION}" "$${LOCAL_REPO}:$${tag}-amd64"
-          docker tag "$${LOCAL_REPO}:$${VERSION}" "$${GHCR_REPO}:$${tag}"
-          docker tag "$${LOCAL_REPO}:$${VERSION}" "$${GHCR_REPO}:$${tag}-amd64"
-        done
-
-        for tag in $${TAGS}; do
-          docker push "$${LOCAL_REPO}:$${tag}"
-          docker push "$${LOCAL_REPO}:$${tag}-amd64"
-          docker push "$${GHCR_REPO}:$${tag}"
-          docker push "$${GHCR_REPO}:$${tag}-amd64"
+        for repo in $${REPOS}; do
+          for tag in $${TAGS}; do
+            docker tag build:amd64 "$${repo}:$${tag}"
+            docker tag build:amd64 "$${repo}:$${tag}-amd64"
+            docker push "$${repo}:$${tag}"
+            docker push "$${repo}:$${tag}-amd64"
+          done
         done
 
         echo "Published $${VERSION} for linux/amd64"
@@ -150,24 +156,25 @@ steps:
         build_time="$$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf '%s' "$${GHCR_TOKEN}" |
           docker login ghcr.io -u "$${GHCR_USER}" --password-stdin
-        printf '%s' "$${LOCAL_REGISTRY_PASSWORD}" |
-          docker login registry:5000 -u ci --password-stdin
+        case "$${REPOS}" in
+          *registry:5000/*)
+            printf '%s' "$${LOCAL_REGISTRY_PASSWORD}" |
+              docker login registry:5000 -u ci --password-stdin
+            ;;
+        esac
 
         docker build --pull --platform linux/arm64 \
           --provenance=false --sbom=false \
           --build-arg "APP_VERSION=$${VERSION}" \
           --build-arg "REVISION=$${CI_COMMIT_SHA}" \
           --build-arg "BUILD_TIME=$${build_time}" \
-          -t "$${LOCAL_REPO}:$${VERSION}-arm64" .
+          -t build:arm64 .
 
-        for tag in $${TAGS}; do
-          docker tag "$${LOCAL_REPO}:$${VERSION}-arm64" "$${LOCAL_REPO}:$${tag}-arm64"
-          docker tag "$${LOCAL_REPO}:$${VERSION}-arm64" "$${GHCR_REPO}:$${tag}-arm64"
-        done
-
-        for tag in $${TAGS}; do
-          docker push "$${LOCAL_REPO}:$${tag}-arm64"
-          docker push "$${GHCR_REPO}:$${tag}-arm64"
+        for repo in $${REPOS}; do
+          for tag in $${TAGS}; do
+            docker tag build:arm64 "$${repo}:$${tag}-arm64"
+            docker push "$${repo}:$${tag}-arm64"
+          done
         done
 
         echo "Published $${VERSION} for linux/arm64"
@@ -196,21 +203,23 @@ steps:
         set +a
         printf '%s' "$${GHCR_TOKEN}" |
           docker login ghcr.io -u "$${GHCR_USER}" --password-stdin
-        printf '%s' "$${LOCAL_REGISTRY_PASSWORD}" |
-          docker login registry:5000 -u ci --password-stdin
+        case "$${REPOS}" in
+          *registry:5000/*)
+            printf '%s' "$${LOCAL_REGISTRY_PASSWORD}" |
+              docker login registry:5000 -u ci --password-stdin
+            ;;
+        esac
 
-        for tag in $${TAGS}; do
-          docker manifest create --amend --insecure \
-            "$${LOCAL_REPO}:$${tag}" \
-            "$${LOCAL_REPO}:$${tag}-amd64" \
-            "$${LOCAL_REPO}:$${tag}-arm64"
-          docker manifest push --purge --insecure "$${LOCAL_REPO}:$${tag}"
-
-          docker manifest create --amend \
-            "$${GHCR_REPO}:$${tag}" \
-            "$${GHCR_REPO}:$${tag}-amd64" \
-            "$${GHCR_REPO}:$${tag}-arm64"
-          docker manifest push --purge "$${GHCR_REPO}:$${tag}"
+        for repo in $${REPOS}; do
+          insecure=""
+          case "$${repo}" in registry:5000/*) insecure="--insecure" ;; esac
+          for tag in $${TAGS}; do
+            docker manifest create --amend $${insecure} \
+              "$${repo}:$${tag}" \
+              "$${repo}:$${tag}-amd64" \
+              "$${repo}:$${tag}-arm64"
+            docker manifest push --purge $${insecure} "$${repo}:$${tag}"
+          done
         done
 
         echo "Published $${VERSION} manifest for linux/amd64 and linux/arm64"

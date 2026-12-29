@@ -121,11 +121,20 @@ def refused(snapshot: Snapshot) -> set[str]:
     return {item.video_url for item in (*snapshot.not_interested, *snapshot.dislikes)}
 
 
+RESUME_ROWS = ("continue", "watch_again")
+
+
+def resumed(pool: Pool, url: str) -> bool:
+    """A video the person started or comes back to: its own row keeps it whatever it is."""
+    return any(source.ref in RESUME_ROWS for source in pool.sources[url])
+
+
 def drop_unwanted(run: Run, pool: Pool, *, seen: bool, shorts: bool) -> None:
     """Removes what the user said no to, and optionally what they already saw or Shorts."""
     snapshot = run.snapshot
     muted = set(snapshot.overrides.muted_channels)
     not_interested = refused(snapshot)
+    hide_music = snapshot.overrides.hide_music
     already = set(snapshot.recently_shown) | {
         item.video_url
         for item in snapshot.history
@@ -141,6 +150,8 @@ def drop_unwanted(run: Run, pool: Pool, *, seen: bool, shorts: bool) -> None:
             why = "not_interested"
         elif not shorts and looks_short(video):
             why = "short"
+        elif hide_music and video.music and not resumed(pool, url):
+            why = "music"
         elif seen and url in already:
             why = "seen"
         if why:
