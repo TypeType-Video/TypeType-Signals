@@ -5,9 +5,9 @@ your subscriptions, `trending_share` is trending videos, and the rest is
 videos YouTube relates to your newest subscription videos and to a few of
 your favorites. With `random_enabled`, every part is drawn again on each
 refresh from a larger set, so the page changes; without it, the same data
-always gives the same page. Videos you finished or were already shown
-recently are left out, as are muted channels, "not interested" videos and the
-ones you disliked; other videos of a creator you disliked come last in their part.
+always gives the same page. Muted channels, "not interested" videos and the
+ones you disliked are left out; videos the home already showed, then other
+videos of a creator you disliked, come last in their part.
 """
 
 import random
@@ -19,6 +19,7 @@ from ..contract_algorithms import Traits
 from ..contract_rank import Because, Reason, Row
 from ..dislikes import Dislikes
 from ..parameters import Values
+from ..shown import Shown
 
 PAGE = 80
 SUBSCRIPTIONS_SHARE = 0.5
@@ -78,6 +79,7 @@ class DiscoveryRanking:
         self.rng = self.run.rng(self.randomized)
         self.pool = Pool.gather(self.run.groups)
         self.dislikes = Dislikes(self.run.snapshot)
+        self.shown = Shown(self.run.snapshot)
         drop_unwanted(self.run, self.pool, seen=True, shorts=False)
 
     def rows(self) -> list[Row]:
@@ -87,21 +89,23 @@ class DiscoveryRanking:
     def _disliked_last(self, urls: list[str]) -> list[str]:
         return sorted(urls, key=lambda u: self.dislikes.creator(self.pool.videos[u].uploader_url))
 
+    def _take(self, urls: list[str], count: int) -> tuple[list[str], str]:
+        """The part's videos, and how they were chosen, for the trace."""
+        urls = sorted(urls, key=self.shown.weight)
+        if not self.randomized or len(urls) <= count:
+            chosen = urls[:count]
+            return chosen, self.run.text(WHY["ordered"], shown=len(chosen))
+        most = self.shown.weight(urls[count - 1]) if count else 0
+        candidates = [u for u in urls if self.shown.weight(u) <= most][: count * DRAW_FROM]
+        picked = set(self.rng.sample(candidates, count))
+        chosen = [u for u in candidates if u in picked]
+        return chosen, self.run.text(WHY["drawn"], shown=len(chosen), pool=len(candidates))
+
     def _share(self) -> None:
         """The parts of the page, each with its share: a video goes to the first that claims it."""
 
         def newest(urls: list[str]) -> list[str]:
             return sorted(urls, key=lambda u: self.pool.videos[u].uploaded_at or 0, reverse=True)
-
-        def take(urls: list[str], count: int) -> tuple[list[str], str]:
-            """The part's videos, and how they were chosen, for the trace."""
-            if not self.randomized or len(urls) <= count:
-                chosen = urls[:count]
-                return chosen, self.run.text(WHY["ordered"], shown=len(chosen))
-            candidates = urls[: count * DRAW_FROM]
-            picked = set(self.rng.sample(candidates, count))
-            chosen = [u for u in candidates if u in picked]
-            return chosen, self.run.text(WHY["drawn"], shown=len(chosen), pool=len(candidates))
 
         trending_count = round(PAGE * self.values.number("trending_share"))
         subscriptions_count = (
@@ -118,7 +122,7 @@ class DiscoveryRanking:
         self.parts: list[tuple[str, str | None, Reason, str, list[str]]] = []
 
         feed = newest(self.pool.from_kind("subscription_feed"))
-        chosen, how = take(feed, subscriptions_count)
+        chosen, how = self._take(feed, subscriptions_count)
         claimed.update(chosen)
         self.parts.append(
             ("subscriptions", None, Reason(kind="new_from_subscriptions"), how, chosen)
@@ -136,7 +140,7 @@ class DiscoveryRanking:
                     if v.url in self.pool.videos and v.uploader_url not in subscribed
                 ]
             )
-            chosen, how = take(urls, per_group)
+            chosen, how = self._take(urls, per_group)
             claimed.update(chosen)
             key = "related_feed" if group.source.of else "related_favorite"
             self.parts.append(
@@ -144,7 +148,7 @@ class DiscoveryRanking:
             )
 
         trending = unclaimed(self.pool.from_kind("trending"))
-        chosen, how = take(trending, trending_count)
+        chosen, how = self._take(trending, trending_count)
         claimed.update(chosen)
         self.parts.append(("trending", None, Reason(kind="trending"), how, chosen))
 

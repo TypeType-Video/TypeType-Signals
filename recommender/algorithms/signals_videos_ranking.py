@@ -10,6 +10,7 @@ from ..base import Pool, Run, drop_unwanted, make_row, score
 from ..catalogue import video_id
 from ..contract_rank import Because, Reason, Row
 from ..dislikes import DISLIKE_WEIGHT, Dislikes
+from ..shown import Shown
 
 if TYPE_CHECKING:
     from .signals_videos import SignalsVideos
@@ -147,6 +148,7 @@ class VideosRanking:
         most = max((video.view_count or 0 for video in self.pool.videos.values()), default=0)
         self.totals: dict[str, float] = {}
         self.best: dict[str, int] = {}
+        shown = Shown(self.run.snapshot)
         for i, url in enumerate(self.urls):
             index = int(self.closeness[i].argmax())
             views = self.pool.videos[url].view_count or 0
@@ -168,6 +170,7 @@ class VideosRanking:
                     * any(source.kind == "related" for source in self.pool.sources[url]),
                     **({"draw": DRAW * rng.random()} if varies else {}),
                     **({"disliked": -DISLIKE_WEIGHT * disliked} if disliked else {}),
+                    **shown.factor(url),
                 },
             )
 

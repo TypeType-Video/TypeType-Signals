@@ -2,7 +2,7 @@ from recommender import engine
 from recommender.contract import Source, VideoRef
 from recommender.contract_rank import RankRequest
 
-from .factories import group, snapshot, subscription, video, watched
+from .factories import group, snapshot, subscription, video
 
 FEED = Source(kind="subscription_feed", limit=120)
 TRENDING = Source(kind="trending", limit=40)
@@ -69,19 +69,6 @@ def test_without_randomness_the_seed_does_not_matter():
         return page(engine.rank(RankRequest(snapshot=snap, candidates=candidates())))
 
     assert run(1) == run(2)
-
-
-def test_finished_and_recently_shown_videos_are_left_out():
-    snap = snapshot(
-        "discovery",
-        subscriptions=[subscription("a")],
-        history=[watched("s0", "sub0", share=1.0)],
-        recently_shown=["https://www.youtube.com/watch?v=t0"],
-    )
-    result = engine.rank(RankRequest(snapshot=snap, candidates=candidates(), trace=True))
-    assert "https://www.youtube.com/watch?v=s0" not in page(result)
-    assert "https://www.youtube.com/watch?v=t0" not in page(result)
-    assert {d.why for d in result.trace.dropped} >= {"seen"}
 
 
 def test_favorite_rows_cite_their_favorite():

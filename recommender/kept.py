@@ -26,7 +26,7 @@ def shared_key(snapshot: Snapshot, *extra: object) -> tuple | None:
     if not snapshot.history_key or PROFILE_SECONDS <= 0:
         return None
     rest = snapshot.model_dump_json(
-        exclude={"history", "favorites", "context", "algorithm", "recently_shown"}
+        exclude={"history", "favorites", "context", "algorithm", "shown"}
     )
     context = snapshot.context
     return (

@@ -16,6 +16,7 @@ from ..base import (
 from ..contract_rank import Because, Candidate
 from ..dislikes import Dislikes
 from ..embeddings import Embedder
+from ..shown import Shown
 from ..signals_profile import MINUTE, Group
 from .signals_constants import (
     DAY_MS,
@@ -110,6 +111,7 @@ class Scoring:
         self.snapshot, self.values = self.run.snapshot, self.run.values
         self.conclusions = self.algorithm.conclude(self.snapshot, self.values)
         self.rng = self.run.rng(self.values.flag("random_enabled"))
+        self.shown = Shown(self.snapshot)
 
     def scored(self) -> "Scoring":
         """The same object once every candidate is cleaned and scored."""
@@ -201,7 +203,7 @@ class Scoring:
             if best and closeness >= ROW_FLOOR:
                 self.topic_of[url] = best
             factors = self._factors(video, seed, same, topic)
-            factors |= self._disliked(index, video)
+            factors |= self._held_back(index, video)
             self.totals[url] = score(self.run, url, factors)
             if seed_ref:
                 self.seed_of[url] = seed_ref
@@ -305,12 +307,16 @@ class Scoring:
             factors["draw"] = self.rng.uniform(0, self.values.number("draw_weight"))
         return factors
 
-    def _disliked(self, index: int, video: Candidate) -> dict[str, float]:
-        """What the dislikes of its creator, or of its subject, take from a candidate."""
+    def _held_back(self, index: int, video: Candidate) -> dict[str, float]:
+        """What the dislikes of its creator, or of its subject, and its past showings take from a
+        candidate."""
         disliked = max(
             self.dislikes.creator(video.uploader_url), float(self.disliked_subjects[index])
         )
-        return {"disliked": -self.values.number("w_dislike") * disliked} if disliked else {}
+        factors = self.shown.factor(video.url)
+        if disliked:
+            factors["disliked"] = -self.values.number("w_dislike") * disliked
+        return factors
 
     def _seed_reasons(self, url: str, seed_ref: str | None, factors: dict) -> list[Because]:
         """Why the candidate is here when something watched brought it."""

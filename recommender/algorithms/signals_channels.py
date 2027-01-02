@@ -19,6 +19,7 @@ from ..contract_profile import Profile, ProfileChannel
 from ..contract_rank import Because, Reason, Row
 from ..dislikes import DISLIKE_WEIGHT, Dislikes
 from ..parameters import Number, Values
+from ..shown import Shown
 from ..signals_profile import MAX_CHANNELS, Conclusions
 from .signals import Signals
 
@@ -80,6 +81,7 @@ class ChannelsRanking:
         """The score of each candidate, from how much its channel is watched."""
         self.totals: dict[str, float] = {}
         dislikes = Dislikes(self.run.snapshot)
+        shown = Shown(self.run.snapshot)
         for url in self.pool.urls():
             video = self.pool.videos[url]
             channel = self.conclusions.channel(video.uploader_url)
@@ -103,6 +105,7 @@ class ChannelsRanking:
                     "freshness": W_FRESH * 0.5 ** (age_days / FRESH_HALF_LIFE_DAYS),
                     **({"draw": DRAW * self.rng.random()} if self.varies else {}),
                     **({"disliked": -DISLIKE_WEIGHT * disliked} if disliked else {}),
+                    **shown.factor(url),
                 },
             )
 

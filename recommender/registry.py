@@ -38,7 +38,7 @@ FIELDS = {
     "favorites": "favorites",
     "watch_later": "watch_later",
     "not_interested": "not_interested",
-    "recently_shown": "shown",
+    "shown": "shown",
     "dislikes": "not_interested",
 }
 

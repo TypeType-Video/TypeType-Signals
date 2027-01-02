@@ -135,7 +135,7 @@ def drop_unwanted(run: Run, pool: Pool, *, seen: bool, shorts: bool) -> None:
     muted = set(snapshot.overrides.muted_channels)
     not_interested = refused(snapshot)
     hide_music = snapshot.overrides.hide_music
-    already = set(snapshot.recently_shown) | {
+    already = {
         item.video_url
         for item in snapshot.history
         if (item.watched_share or 0) >= FINISHED_SHARE

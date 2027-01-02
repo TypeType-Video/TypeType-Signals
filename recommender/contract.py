@@ -129,6 +129,15 @@ class VideoRef(Record, kw_only=True, gc=False):
         self.channel_url = canonical_channel_url(self.channel_url)
 
 
+class ShownVideo(Model):
+    """A video the home showed in the last days."""
+
+    video_url: str
+    # On how many pages it was, and how many were opened since the last of them.
+    times: int = Field(default=1, ge=0)
+    pages_ago: int = Field(default=0, ge=0)
+
+
 class Overrides(Model):
     muted_channels: list[ChannelUrl] = []
     muted_groups: list[str] = []
@@ -158,7 +167,7 @@ class Snapshot(Model):
     not_interested: list[VideoRef] = []
     # Videos the person disliked, with their channel and title when Server knows them.
     dislikes: list[VideoRef] = []
-    recently_shown: list[str] = []
+    shown: list[ShownVideo] = []
     overrides: Overrides = Overrides()
     # The key of a history sent before to /v1/history. Without `history` and `favorites`,
     # they come from there: a page then carries a few kilobytes instead of the whole history
